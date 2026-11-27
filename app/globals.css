@@ -1,0 +1,203 @@
+@font-face{font-family:"Cairo";src:url(/fonts/cairo-ar.woff2) format("woff2");font-weight:200 1000;font-display:swap}
+@font-face{font-family:"El Messiri";src:url(/fonts/elmessiri-ar.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--bg:#E9EEFB;--bg2:#DCE5FA;--paper:#fff;--ink:#0E0F16;--muted:#6B7080;--line:#0E0F16;--soft:#F4F6FD;
+--new:#5B6CFF;--assigned:#8B5CF6;--in_progress:#F59E0B;--on_hold:#9CA3AF;--done:#10B981;--closed:#0E0F16;--late:#EF4444;
+--ease:cubic-bezier(.16,1,.3,1);--spring:cubic-bezier(.34,1.56,.64,1);--r:22px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Segoe UI",Tahoma,sans-serif;font-size:16px;min-height:100%;font-variant-numeric:lining-nums tabular-nums}
+body{overscroll-behavior-y:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;min-height:44px}
+button:disabled{opacity:.45;cursor:default}
+a.btn{text-decoration:none}
+:root{--tabs-h:72px} /* ارتفاع شريط التبويب السفلي الفعلي (يتحدّث من الواجهة) بدون المنطقة الآمنة */
+/* إصلاح واحد مشترك: كل صفحة تتمرر لين آخر صف فوق شريط التبويب الثابت (+ المنطقة الآمنة)، والقائمة كمان فوق الزر العائم */
+.app{max-width:520px;margin:0 auto;min-height:100dvh;padding:0 16px calc(var(--tabs-h) + 78px + env(safe-area-inset-bottom));position:relative}
+.app.has-fab{padding-bottom:calc(var(--tabs-h) + 14px + var(--fab-h,58px) + 24px + env(safe-area-inset-bottom))}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:12px 0 10px;background:linear-gradient(var(--bg) 70%,transparent)}
+.brand{flex:1;display:flex;flex-direction:column;line-height:1.1}.brand b{font-family:"El Messiri";font-size:26px}.brand span{font-size:12px;color:var(--muted);font-weight:700}
+.icon-btn{width:44px;height:44px;border-radius:14px;background:var(--paper);border:1.5px solid var(--line);display:grid;place-items:center;position:relative;font-size:18px}
+.icon-btn:active{transform:scale(.94)}
+.dot{position:absolute;top:-6px;inset-inline-end:-6px;min-width:20px;height:20px;border-radius:10px;background:var(--late);color:#fff;font-size:11px;font-style:normal;display:grid;place-items:center;padding:0 5px;font-weight:800}
+.avatar{width:44px;height:44px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}.avatar.big{width:56px;height:56px;font-size:18px}
+.hello{font-family:"El Messiri";font-size:26px;margin:8px 2px 14px}
+.h2{font-weight:800;font-size:15px;margin:20px 2px 8px;display:flex;align-items:center;gap:8px}.h2.muted{color:var(--muted)}
+.mini{font-size:12px;color:var(--muted);font-weight:600}
+.ttl{font-weight:800;font-size:16px;line-height:1.35}.sub{font-size:13px;color:var(--muted);font-weight:600;margin-top:2px}
+.card{background:var(--paper);border:1.5px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px;box-shadow:0 3px 0 var(--line);display:block;width:100%;text-align:start}
+.tcard{display:flex;gap:12px;align-items:flex-start;animation:up .35s var(--ease) both;transition:transform .15s}.tcard:active{transform:scale(.98)}
+.tcard.s-done{border-color:var(--done)}
+@keyframes up{from{opacity:0;transform:translateY(8px)}}
+.fade{animation:up .3s var(--ease) both}
+.tc-ic,.sum-ic{width:46px;height:46px;border-radius:14px;background:var(--soft);display:grid;place-items:center;font-size:24px;flex:none}
+.tc-b{flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--soft);border:1px solid #0001;min-height:0}
+.chip.late{background:#FEE2E2;color:#B91C1C}.chip.soon{background:#FEF3C7;color:#92400E}
+.st-new{background:#E0E7FF;color:var(--new)}.st-assigned{background:#EDE9FE;color:var(--assigned)}.st-in_progress{background:#FEF3C7;color:#B45309}.st-on_hold{background:#F3F4F6;color:#4B5563}.st-done{background:#D1FAE5;color:#047857}.st-closed{background:#111;color:#fff}.st-cancelled{background:#E5E7EB;color:#4B5563;white-space:normal;text-align:start}
+.stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.stats3>div{display:flex;flex-direction:column;align-items:center;background:var(--paper);border:1.5px solid var(--line);border-radius:18px;padding:10px;text-align:center;font-size:12px;font-weight:700;color:var(--muted)}
+.stats3 b{display:block;flex:none;font-size:24px;color:var(--ink)}.stats3 .warn b{color:#B45309}.stats3 .bad b{color:var(--late)}
+/* v20 (مواصفة 04:15، إصلاح قص السطر الثاني r2): تسميات كاملة بلا تقصير، لف متوازن على سطرين بـ text-wrap:balance وline-height 1.5 وline-clamp 2. الأرقام محاذية والمربعات بنفس الارتفاع */
+.stats3 .s3l{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-wrap:balance;line-height:1.5;height:calc(1.5em * 2 + 2px);min-height:calc(1.5em * 2 + 2px);width:100%}
+/* v20-r3 (رأي المصمم، عرض <375): line-clamp 3 وheight/min-height = 3 أسطر + 2px حتى تسمية تقارير tl ما تنقص على 360. 375 وفوق بلا تغيير */
+@media (max-width:374px){.stats3 .s3l{-webkit-line-clamp:3;line-clamp:3;height:calc(1.5em * 3 + 2px);min-height:calc(1.5em * 3 + 2px)}}
+/* v20-r4 (P2 جولة V22، قرار غوجي 06:38): قيمة وقت التقارير (متوسط الاستلام/الحل = الصف الأول من زوج .stats3) رقم ووحدة بسطر واحد. الخط يصغر بس لما المربع يضيق (min(24px, cqi))، وارتفاع السطر = سطر رقم 24px حتى الصفوف تبقى متساوية. الأرقام الثانية بلا تغيير */
+.stats3:has(+.stats3)>div{container-type:inline-size}
+.stats3:has(+.stats3)>div:not(:first-child) b{white-space:nowrap;font-size:min(24px,22cqi);line-height:calc(24px * 1.875)}
+:lang(ur) .stats3:has(+.stats3)>div:not(:first-child) b{font-size:min(24px,19cqi)}
+/* v23 (قرار المصمم 064c3b54، يحل محل v20-r5): خلية التكلفة بكلاس صريح .s3-cost بدل المحدد البنيوي و!important. المربع min-width:0 حتى القيمة الطويلة ما توسّع عمود الشبكة (كان container-type يمنعها). رقم وعملة بسطر واحد، 17px، وارتفاع السطر ثابت. CostB في page.tsx يصغّر الخط بس لما القيمة أعرض من المربع (حد أدنى 12px، و11.7px لو 12 ما كفى) */
+.stats3>.s3-cost-cell{min-width:0}.stats3 b.s3-cost{white-space:nowrap;font-size:17px;line-height:calc(17px * 1.875)}
+/* v24 (قرار المصمم 9f7cb162): العملة صارت في التسمية (r.costSar) والخانة رقم بس. لو الرقم ما كفى بسطر على 12px، CostB يحط .s3-wrap فيلتف عند <wbr> بعد فواصل الآلاف بس، والمربع وباقي الصف يطولون معه */
+.stats3 b.s3-cost:not(.s3-wrap) wbr{display:none}.stats3 b.s3-cost.s3-wrap{white-space:normal;line-height:1.3;word-break:keep-all;overflow-wrap:normal} /* Chromium يلف عند <wbr> حتى مع nowrap، فنخفيه لين نحتاج اللف */
+.empty-st{text-align:center;color:var(--muted);padding:40px 10px;font-weight:700;line-height:1.8}
+.inp{width:100%;background:var(--paper);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;min-height:48px;margin-bottom:10px;outline:none;resize:vertical}
+.inp:focus{box-shadow:0 0 0 3px #5B6CFF44}
+.filters{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 8px}.filters::-webkit-scrollbar{display:none}
+.fchip{flex:none;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);font-weight:700;font-size:14px;white-space:nowrap}
+.fchip.on{background:var(--ink);color:#fff}.fchip.off{opacity:.45;text-decoration:line-through}.fchip b{font-size:12px;opacity:.7;margin-inline-start:2px}
+select.fchip{appearance:none;padding:0 14px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 16px;border-radius:16px;background:var(--ink);color:#fff;font-weight:800;border:1.5px solid var(--line);width:100%;margin-top:8px;transition:transform .12s}
+.btn:active{transform:scale(.97)}.btn.pri{background:var(--new)}.btn.ok{background:var(--done)}.btn.bad{background:var(--late)}.btn.ghost{background:var(--paper);color:var(--ink)}
+.btn.big{min-height:56px;font-size:17px;border-radius:18px;box-shadow:0 3px 0 var(--line)}
+.btn.sm{min-height:44px;width:auto;margin:0;padding:0 12px;font-size:13px;border-radius:12px}
+.row2{display:flex;gap:8px;align-items:stretch}.row2>*{flex:1}.row2 .btn{margin-top:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:48px;padding:8px 2px;border-bottom:1px solid #0001;text-align:start;font-weight:600}
+.row:last-child{border-bottom:0}.row.big{background:var(--paper);border:1.5px solid var(--line);border-radius:16px;padding:0 14px;margin-bottom:8px;font-weight:800}.row.on{background:var(--soft)}
+.row-acts{display:flex;gap:6px;flex:none}
+.fab{position:fixed;bottom:calc(var(--tabs-h) + 14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:30;min-height:58px;padding:0 28px;border-radius:999px;background:var(--new);color:#fff;font-weight:800;font-size:17px;border:1.5px solid var(--line);box-shadow:0 4px 0 var(--line),0 10px 30px #5B6CFF55}
+.fab:active{transform:translateX(-50%) scale(.96)}
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:25;display:flex;justify-content:center;gap:4px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--paper);border-top:1.5px solid var(--line)}
+.tabs button{flex:1;max-width:160px;display:flex;flex-direction:column;align-items:center;font-size:12px;font-weight:800;color:var(--muted);border-radius:14px;padding:4px}
+.tabs button span{font-size:20px}.tabs button.on{color:var(--ink);background:var(--soft)}
+.sheet-bg{position:fixed;inset:0;z-index:50;background:#0E0F1666;display:flex;align-items:flex-end;justify-content:center;animation:fadein .2s}
+/* الكيبورد مفتوح: الورقة تطلع فوقه (--kb من visualViewport) وتصغر بحدود الجزء الظاهر */
+.sheet-bg{padding-bottom:var(--kb,0px)}
+.sheet-bg .sheet{max-height:calc(85dvh - var(--kb,0px))}
+/* الحقل ينزاح لمكان ما يغطيه زر «أرسل» الثابت */
+.note-in{scroll-margin-bottom:96px;scroll-margin-top:16px;min-height:64px}
+@keyframes fadein{from{opacity:0}}
+.sheet{width:100%;max-width:520px;max-height:85dvh;overflow:auto;background:var(--bg);border-radius:26px 26px 0 0;border:1.5px solid var(--line);padding:16px 16px calc(20px + env(safe-area-inset-bottom));animation:sheet .35s var(--ease)}
+@keyframes sheet{from{transform:translateY(40%)}}
+.wiz{width:100%;max-width:520px;height:var(--vvh,100dvh);overflow:auto;background:var(--bg);padding:10px 16px 40px;animation:sheet .35s var(--ease)}
+.wiz-top{display:flex;align-items:center;gap:10px;position:sticky;top:0;background:var(--bg);padding:4px 0 8px;z-index:2}
+.wiz-t{flex:1;text-align:center;font-family:"El Messiri";font-size:22px}
+.crumbs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.crumbs .chip{min-height:32px;background:var(--paper);border:1.5px solid var(--line)}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.tile{background:var(--paper);border:1.5px solid var(--line);border-radius:20px;min-height:64px;padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 3px 0 var(--line);animation:up .3s var(--ease) both;transition:transform .12s}
+.tile:active{transform:scale(.96)}.tile.big{min-height:104px}.tile b{font-size:16px}.tile .emo{font-size:32px}
+.tile.sug{border-color:var(--new);box-shadow:0 3px 0 var(--new)}
+.warn-t{color:#B45309}
+.list{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.opt{display:flex;justify-content:space-between;align-items:center;min-height:56px;padding:0 16px;background:var(--paper);border:1.5px solid var(--line);border-radius:18px;font-weight:800;text-align:start;box-shadow:0 2px 0 var(--line)}
+.opt:active{transform:scale(.98)}.opt.on{background:var(--soft);border-color:var(--new)}.opt.flag{border-color:#F59E0B;background:#FFFBEB}
+.dup{border-color:#F59E0B;background:#FFFBEB}
+.summary{display:flex;gap:12px;align-items:center}
+.prios{display:flex;gap:8px}.prios .pchip{flex:1}
+.pchip{min-height:56px;border-radius:16px;border:1.5px solid var(--line);background:var(--paper);font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;padding:4px}
+.pchip small{font-size:11px;color:var(--muted);font-weight:700}.pchip.on{background:var(--ink);color:#fff}.pchip.on small{color:#fffb}
+.sticky{position:sticky;bottom:10px;margin-top:18px;z-index:5;box-shadow:0 -8px 18px var(--bg)}
+.photo{width:100%;min-height:96px;border:2px dashed #0E0F1655;border-radius:18px;background:var(--paper);display:grid;place-items:center;font-weight:800;color:var(--muted);overflow:hidden;margin-top:8px}
+.photo.small{min-height:56px;margin-top:0}.photo.has{border-style:solid;padding:0}.photo img{width:100%;max-height:220px;object-fit:cover;display:block}.photo.small img{max-height:56px}
+.thumb{width:100%;max-height:240px;object-fit:cover;border-radius:16px;margin-top:10px;cursor:zoom-in}
+.done-st{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-top:12vh}
+.check{width:96px;height:96px;border-radius:50%;background:var(--done);color:#fff;font-size:52px;display:grid;place-items:center;border:2px solid var(--line);box-shadow:0 4px 0 var(--line);animation:pop .5s var(--spring);margin-bottom:16px}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+.detail .d-head,.d-head{display:flex;gap:12px;align-items:center}.d-head .emo{font-size:34px}
+.desc{margin-top:10px;background:var(--soft);border-radius:12px;padding:10px;white-space:pre-wrap;font-weight:600}
+.bad-card{background:#FEE2E2;border-color:#B91C1C;color:#7F1D1D}.warn-card{background:#FFFBEB;border-color:#F59E0B}
+.steps{display:flex;margin:6px 0 14px}.steps div{flex:1;text-align:center;font-size:11px;font-weight:700;color:var(--muted);position:relative}
+.steps i{display:block;height:6px;border-radius:3px;background:#0E0F1622;margin:0 2px 6px}.steps .on i{background:var(--new)}.steps .on{color:var(--ink)}
+.ba{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.ba > div{position:relative}.ba > div > span{position:absolute;z-index:1;top:8px;inset-inline-start:8px;background:#000a;color:#fff;font-size:12px;font-weight:800;border-radius:8px;padding:2px 8px}
+.ba img{width:100%;height:150px;object-fit:cover;border-radius:16px;border:1.5px solid var(--line)}
+.invs{display:flex;gap:8px;overflow-x:auto;margin-top:8px}.invs button{flex:none;position:relative}.invs img{width:86px;height:86px;object-fit:cover;border-radius:12px;border:1px solid #0002}.invs b{position:absolute;bottom:4px;right:4px;left:4px;background:#000b;color:#fff;font-size:11px;border-radius:6px}
+.acts{margin:6px 0 12px}
+.ev{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid #0001;font-weight:700;font-size:14px}.ev i{width:8px;height:8px;border-radius:50%;background:var(--new)}.ev .mini{margin-inline-start:auto}
+.money{display:flex;gap:8px;align-items:center;margin-top:10px}.money .inp{margin:0;direction:ltr;text-align:end}.money span{font-weight:800}
+.pinbox{font-size:28px;font-weight:800;letter-spacing:6px;display:flex;align-items:center;justify-content:space-between;direction:ltr;margin:4px 0}
+.lbl{display:block;font-weight:700;margin:10px 0}.lbl input[type=range]{width:100%;height:44px}.lbl input[type=checkbox]{width:22px;height:22px;vertical-align:middle}
+.logrow{border-bottom:1px solid #0001;padding:8px 0}.logrow pre{white-space:pre-wrap;font-family:inherit;margin:4px 0;font-size:13px;background:var(--soft);border-radius:10px;padding:8px}
+.bar{display:grid;grid-template-columns:110px 1fr 34px;gap:8px;align-items:center;margin:8px 0;font-weight:700;font-size:14px}.bar i{height:12px;border-radius:6px;background:var(--new);display:block;min-width:4px}
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99;background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;font-weight:700;max-width:90vw;animation:up .3s var(--ease)}
+.offline{background:#FEF3C7;border:1.5px solid #F59E0B;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:700;margin-top:10px}
+.zoom{position:fixed;inset:0;z-index:90;background:#000e;display:grid;place-items:center}.zoom img{max-width:100%;max-height:100%}
+.login{padding-top:12vh;text-align:center}
+/* د20 (v13-2): شاشة الدخول ما فيها شريط تبويب: حاشية سفلية آمنة (safe-area)، والشاشات القصيرة تنزل الحاشية العلوية شوي عشان سطر «تطوير وتشغيل» ما ينقص */
+.app.login-app{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+@media (max-height:860px){.login{padding-top:6vh}}
+/* v17-C (حكم المصمم 23:55، الخيار 2) + ملحق C3 (00:02): وضع الرمز المؤقت على العرض 390–393 (min-width:390px) and (max-width:393px)، يعني 390 و393 (مو 390 بس). فراغ أ 36←24، فراغ ب 50←26 (هامش النقاط السفلي 0 + فاصل الرسائل 18)، وفوق الشعار ناقص 8px. الشاشات القصيرة (≤700) لها قاعدتها وما تنلمس. الأزرار والخطوط والألوان ما تتغيّر */
+@media (min-width:390px) and (max-width:393px) and (min-height:701px){.login.otp .h2{margin-top:24px!important}.login.otp .pin{margin-bottom:0}.login.otp .pin-gap{height:18px}}
+@media (min-width:390px) and (max-width:393px) and (min-height:701px) and (max-height:860px){.login.otp{padding-top:calc(6vh - 8px)}}
+@media (min-width:390px) and (max-width:393px) and (min-height:861px){.login.otp{padding-top:calc(12vh - 8px)}}
+/* د21 (v14-3): داخل موضع «الصورة غير متاحة» الأيقونة فوق والنص تحت بالوسط، وما يرث تموضع تسمية قبل/بعد */
+.img-na span{position:static;background:none;color:inherit;padding:0;border-radius:0;font-size:inherit;font-weight:inherit;display:block;line-height:1.3}.img-na span:first-child{font-size:22px;line-height:1}.login .logo{font-family:"El Messiri";font-size:56px}
+.pin{display:flex;justify-content:center;gap:12px;margin:22px 0}.pin i{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink)}.pin i.on{background:var(--ink);animation:pop .2s var(--spring)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:300px;margin:0 auto}
+.pad button{height:64px;border-radius:20px;background:var(--paper);border:1.5px solid var(--line);font-size:24px;font-weight:800;box-shadow:0 3px 0 var(--line)}.pad button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+
+/* لوحة الرمز: ترتيب الجوال دايم، ولحظة الانتظار بعد الرقم السادس */
+.pad{direction:ltr}.pin-wait,.pin-gap{height:28px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:var(--muted);margin-top:8px}.spin{width:18px;height:18px;border:3px solid #CBD5E1;border-top-color:var(--pri,#4F46E5);border-radius:50%;animation:sp .7s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+
+/* شريط الحفظ بالخلفية */
+.qbar{position:sticky;top:6px;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#EEF2FF;border:1.5px solid #6366F1;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:700;margin-top:10px}
+.qbar.bad{background:#FEE2E2;border-color:#EF4444}
+.steps-v{display:flex;flex-direction:column;gap:10px;margin:10px 0 16px}.steps-v>div{display:flex;align-items:center;gap:10px;font-weight:600}
+.steps-v>div>b:first-child{width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;flex:none;font-size:14px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+
+/* الدفعة 7: اللغات والأوقات */
+.toast.low{top:auto;bottom:calc(24px + env(safe-area-inset-bottom))}
+.lang-chip{position:absolute;top:12px;inset-inline-end:12px;z-index:5;border:1.5px solid var(--line);background:var(--paper);border-radius:999px;padding:8px 14px;font-weight:800;font-size:14px;min-height:40px}
+.lang-first{padding-top:6vh}
+.lang-ttl{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px;margin:18px 0 14px;font-weight:800;font-size:15px;color:var(--muted);text-align:center}
+.lang-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lang-btn{min-height:68px;border-radius:18px;border:1.5px solid var(--line);background:var(--paper);display:flex;align-items:center;justify-content:center;gap:10px;font-size:19px;position:relative;padding:8px}
+.lang-btn .flag{font-size:24px}.lang-btn.on{border-color:var(--new);box-shadow:0 0 0 3px color-mix(in srgb,var(--new) 25%,transparent)}.lang-btn .ok{position:absolute;top:6px;inset-inline-end:10px;color:var(--new);font-weight:900}
+.lang-grid .lang-btn:last-child:nth-child(odd){grid-column:1/-1}
+.trl{display:inline-block;margin-inline-start:6px;font-size:12px;font-weight:800;color:var(--new);text-decoration:none;white-space:nowrap}
+.tm-head,.tm-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;align-items:center;margin:4px 0}
+.tm-head span{font-size:12px;font-weight:800;color:var(--muted);text-align:center}
+.tm-row b{font-size:14px}.tm-row.two{grid-template-columns:1.2fr 1fr}.tm-row.two span{font-weight:700;font-size:14px}
+.fchip.dur{width:100%;text-overflow:ellipsis;overflow:hidden;min-height:44px;font-size:13px;padding:0 6px}
+.tm-esc{display:grid;grid-template-columns:1.3fr 1fr 1fr auto;gap:6px;align-items:center;margin:6px 0}.tm-esc .fchip{width:100%;min-height:44px;font-size:13px;padding:0 6px}.tm-esc.off{opacity:.55}
+html[dir=ltr] .wiz-top .icon-btn{transform:none}
+
+/* الدفعة 8: التوست داخل التطبيق تحت (فوق الشريط والزر العائم)، ورسالة الدخول فوق لوحة الأرقام بدل ما تغطيها */
+.toast.low.in{bottom:calc(var(--tabs-h) + 14px + var(--fab-h,58px) + 12px + env(safe-area-inset-bottom))}
+.pin-msg{min-height:28px;margin:8px 0 12px;padding:8px 14px;border-radius:14px;background:var(--ink);color:#fff;font-weight:700;font-size:14px;text-align:center;line-height:1.4;animation:up .3s var(--ease)}
+/* مراحل التصعيد: كل مرحلة بطاقة، وكل اختيار بسطر كامل مع عنوانه عشان ما ينقص النص بأي لغة */
+.tm-esc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center;margin:8px 0;padding:10px;border:1.5px solid var(--line);border-radius:16px;background:var(--paper)}
+.tm-esc .fchip{width:100%;min-height:44px;font-size:14px;padding:0 12px;white-space:normal}
+.tm-esc .tm-l{font-size:13px;font-weight:800;color:var(--muted)}
+.tm-esc .tm-x{grid-column:1/-1;justify-self:end}
+/* الدفعة 9 (v5): توست الترحيب ما يغطي آخر بطاقة: نفس الحشوة السفلية المشتركة + ارتفاع التوست */
+.app.has-toast{padding-bottom:calc(var(--tabs-h) + 14px + var(--fab-h,58px) + 12px + 64px + 24px + env(safe-area-inset-bottom))}
+.lang-later{display:flex;flex-direction:column;gap:2px;align-items:center;text-align:center;margin-top:14px;line-height:1.35}
+
+/* الدفعة 10 (v6): لو فيه بطاقة تحت التوست، يطلع فوق تحت الحافة العلوية */
+.toast.low.in.up{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
+/* الدفعة 11 (v7): انتظار الدخول ظاهر بعدّ تنازلي، والنص معزول باتجاه لغته */
+.pin-msg bdi{unicode-bidi:isolate}
+.pin-lock{background:#7C2D12;animation:none}
+.pin-clock{display:block;margin-top:4px;font-size:16px;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.login ~ .offline,.app > .offline:first-child{margin:10px 12px 0}
+
+/* د19 (UX v12-1): مكان الصورة غير المتاحة */
+.img-na{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:86px;width:100%;border-radius:16px;border:1.5px dashed var(--line);background:var(--card,#f6f6f6);color:var(--muted);font-size:12px;font-weight:700;text-align:center;padding:8px;margin-top:10px}.img-na span:first-child{font-size:22px;opacity:.6}
+.ba .img-na{margin-top:0}.invs .img-na{width:86px;height:86px;min-height:86px;margin-top:0;border-radius:12px;font-size:10px}
+/* د22 (تجربة v15): حبة مبلغ الفاتورة كانت تغطي «الصورة غير متاحة». لما الصورة ما تتحمّل بس، الحبة تنزل تحت المربع بدل ما تجلس فوقه */
+.invs button:has(.img-na) b{position:static;display:block;margin-top:4px}
+/* د21 (v14-2): الشاشات القصيرة (SE 375×667): نضغط كتلة الدخول عشان زر الرمز المؤقت وسطر «تطوير وتشغيل» يبانون بدون تمرير */
+/* د22 (تجربة v15): على 375×667 لما التلميح يلتف سطرين كانت الصفحة أطول بـ 7px. مسافة العنوان 14←6 بهالمقاس بس (≤700px)، وما تغيّر شي ثاني */
+@media (max-height:700px){.login{padding-top:10px}.login .logo{font-size:44px}.login .h2{margin-top:6px!important}.login .pin{margin:12px 0}.login .pad{gap:8px}.login .pad button{height:52px}}
+
+/* v18 (أمر غوجي 02:30، واجهة بس) */
+/* v18-1: شارة «جديد» على بلاغ اليوم (توقيت الرياض) في قائمة المسؤول. الحشوة السفلية تحت الزر العائم من --fab-h (ارتفاعه الفعلي) فوق */
+.chip.new-b{background:var(--new);color:#fff;border-color:transparent;margin-inline-start:6px;vertical-align:2px;padding:2px 8px;font-size:11px;white-space:nowrap}
+/* v18-2: توست الترحيب فوق في منطقة الترويسة (ما يغطي البطاقات ولا الشريط السفلي، وما يزيد طول الصفحة)، ويتلاشى بنعومة عند ~3 ثواني */
+/* v19: توست الترحيب تحت الهيدر. --hdr-bottom من أسفل .brand الفعلي (احتياط 76px)، وفوقه 8px + المنطقة الآمنة. الباقي زي v18 */
+/* v20 (مواصفة 04:15): يُعاد حساب الموضع من أسفل .brand الحالي عند تغيّر الهيدر (عدم الاتصال أو qbar). انتقال top 0.2ث */
+.toast.low.in.hi{bottom:auto;top:calc(var(--hdr-bottom, 76px) + 8px + env(safe-area-inset-top));width:max-content;max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:top .2s;animation:up .3s var(--ease),toast-out .4s ease 2.6s forwards}
+@keyframes toast-out{to{opacity:0;visibility:hidden;transform:translateX(-50%) translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){.toast.low.in.hi{animation:toast-out .01s linear 2.9s forwards;transition:none}}

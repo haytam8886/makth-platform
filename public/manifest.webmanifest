@@ -1,0 +1,1 @@
+{ "name": "صيانة سُرى", "short_name": "صيانة سُرى", "start_url": "/", "display": "standalone", "dir": "rtl", "lang": "ar", "background_color": "#E9EEFB", "theme_color": "#E9EEFB", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }
