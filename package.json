@@ -11,7 +11,7 @@
     "migrate": "node scripts/migrate-makth.mjs",
     "bootstrap:admin": "node scripts/bootstrap-admin.mjs",
     "test:staging": "node scripts/test-staging.mjs",
-    "qa:browser": "tsx scripts/acceptance-fixture.ts"
+    "verify:app": "node scripts/verify-original-app.mjs"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

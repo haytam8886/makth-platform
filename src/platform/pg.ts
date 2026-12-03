@@ -1,6 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
 import { SCHEMA_SQL } from './schema.gen';
-import { assertOperationalTransaction } from '@/src/saas/entitlement';
 const SCHEMA_VERSION = (/VALUES \('version', '(\d+)'\)/.exec(SCHEMA_SQL) || [])[1];
 
 // طبقة Postgres (Neon). الاتصال من DATABASE_URL بس، وما ينكتب في أي مكان.
@@ -26,22 +25,17 @@ const mk = (url: string, max: number) => new Pool({ connectionString: url, max, 
 function pool(): Pool { return (g.__soraPool ||= mk(appConnUrl().url, +(process.env.PG_POOL_MAX || 3))); }
 // المخطط: في الإنتاج يتشغّل وقت البناء بسلسلة المالك. وقت التشغيل ما نلمس المخطط إلا محليًا (بدون دور التطبيق)
 async function ensureSchema() {
-  if (!appConnUrl().url) throw new Error('Makth database is not configured');
-  if (!g.__soraSchema) g.__soraSchema = (async () => {
-    const have = await pool().query("SELECT v FROM schema_meta WHERE k = 'version'");
-    if (have.rows[0]?.v !== SCHEMA_VERSION) throw new Error('Run the explicit Makth migrations before starting the app');
-  })().catch((e) => { g.__soraSchema = null; throw e; });
+  if (appConnUrl().asApp) return;
+  if (!g.__soraSchema) g.__soraSchema = (async () => { const c = await pool().connect(); try {
+    const have = await c.query("SELECT v FROM schema_meta WHERE k = 'version'").catch(() => null);
+    if (have?.rows[0]?.v !== SCHEMA_VERSION) await c.query(SCHEMA_SQL); } finally { c.release(); } })().catch((e) => { g.__soraSchema = null; throw e; });
   return g.__soraSchema;
 }
-async function scoped<R>(tenant: string, fn: (c: PoolClient) => Promise<R>, lock = true, operational = false): Promise<R> {
+async function scoped<R>(tenant: string, fn: (c: PoolClient) => Promise<R>, lock = true): Promise<R> {
   await ensureSchema(); const c = await pool().connect();
   try {
-    await c.query('BEGIN');
-    if (lock) await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [tenant]);
-    else if (operational) await c.query('SELECT pg_advisory_xact_lock_shared(hashtext($1))', [tenant]);
-    if (operational) await assertOperationalTransaction(c, tenant);
-    await c.query('SET LOCAL ROLE sora_app');
-    await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenant]);
+    await c.query('BEGIN; SET LOCAL ROLE sora_app');
+    await c.query(lock ? "SELECT set_config('app.tenant_id', $1, true), pg_advisory_xact_lock(hashtext($1))" : "SELECT set_config('app.tenant_id', $1, true)", [tenant]);
     const r = await fn(c); await c.query('COMMIT'); return r;
   } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
 }
@@ -78,7 +72,7 @@ async function save(c: PoolClient, tenant: string, doc: any, raw: Record<string,
     else await c.query(`DELETE FROM ${t} WHERE tenant_id = $2 AND id = ANY($1)`, [gone, tenant]);
   }
 }
-export async function pgTx<T, R>(tenant: string, init: () => Promise<T>, fn: (doc: T) => Promise<R> | R, NOOP: symbol, cols?: readonly Col[], operational = false): Promise<{ doc: T; result: R }> {
+export async function pgTx<T, R>(tenant: string, init: () => Promise<T>, fn: (doc: T) => Promise<R> | R, NOOP: symbol, cols?: readonly Col[]): Promise<{ doc: T; result: R }> {
   const cs = cols ? [...new Set<Col>(['tenants', ...cols])] : COLLECTIONS;
   return scoped(tenant, async (c) => {
     let { doc, raw } = await load(c, cs);
@@ -89,13 +83,13 @@ export async function pgTx<T, R>(tenant: string, init: () => Promise<T>, fn: (do
     const result = await fn(doc);
     if ((result as any) !== NOOP) await save(c, tenant, doc, raw);
     return { doc, result };
-  }, true, operational);
+  });
 }
-export async function pgRead<T>(tenant: string, init: () => Promise<T>, cols?: readonly Col[], operational = false): Promise<T> {
+export async function pgRead<T>(tenant: string, init: () => Promise<T>, cols?: readonly Col[]): Promise<T> {
   const cs = cols ? [...new Set<Col>(['tenants', ...cols])] : COLLECTIONS;
-  const r = await scoped(tenant, (c) => load(c, cs), false, operational);
+  const r = await scoped(tenant, (c) => load(c, cs), false);
   if (r.doc.tenants.length) return r.doc;
-  return (await pgTx(tenant, init, () => 0 as any, Symbol('x'), cols, operational)).doc as T;
+  return (await pgTx(tenant, init, () => 0 as any, Symbol('x'))).doc as T; // البذرة الأولى بس
 }
 export async function pgLookup(kind: string, key: string): Promise<string | null> {
   await ensureSchema(); const c = await pool().connect();
@@ -166,10 +160,10 @@ export async function pgInfo(tenant: string) {
 // د18 (UX v11-1): احتياط الصور بالقاعدة (لما Blob موقوف)
 // د19 (ن11-1 + ن11-2): الرفع يحفظ علامة اختبار الرافع، والسقف الكلّي ما يوقف الفنادق تحت حصتها. القراءة بفندق الجلسة + علامة اختبارها (مو بالمسار)
 export async function pgFilePut(tenant: string, path: string, ct: string, data: Buffer, test: boolean, capT: number, capAll: number, capHard: number, ntenants: number): Promise<string> {
-  return scoped(tenant, async (c) => (await c.query('SELECT app_file_put2($1, $2, $3, $4, $5, $6, $7, $8) AS r', [path, ct, data, test, capT, capAll, capHard, ntenants])).rows[0]?.r, false, true);
+  return scoped(tenant, async (c) => (await c.query('SELECT app_file_put2($1, $2, $3, $4, $5, $6, $7, $8) AS r', [path, ct, data, test, capT, capAll, capHard, ntenants])).rows[0]?.r, false);
 }
 export async function pgFileGet(tenant: string, path: string, test: boolean): Promise<Buffer | null> {
-  return scoped(tenant, async (c) => (await c.query('SELECT app_file_get2($1, $2) AS data', [path, test])).rows[0]?.data || null, false, true);
+  return scoped(tenant, async (c) => (await c.query('SELECT app_file_get2($1, $2) AS data', [path, test])).rows[0]?.data || null, false);
 }
 export async function pgFileUsage(tenant: string): Promise<{ tenant_bytes: number; tenant_n: number; all_bytes: number; all_n: number }> {
   return scoped(tenant, async (c) => { const r = (await c.query('SELECT app_file_usage() AS r')).rows[0].r; return { tenant_bytes: Number(r.tenant_bytes), tenant_n: Number(r.tenant_n), all_bytes: Number(r.all_bytes), all_n: Number(r.all_n) }; }, false);

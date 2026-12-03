@@ -1,7 +1,7 @@
 import type { PlatformDB, OutboxItem } from './types';
 import { rid } from './auth';
 import { tgCall, isDry, tgEnabled, tgSendLive } from './tg';
-import { tx, operationalTx, NOOP } from './store';
+import { tx, NOOP } from './store';
 import { isTestTenant } from './guard';
 
 // يتسجل داخل نفس المعاملة اللي حفظت التغيير، والإرسال بعد الحفظ. event_key فريد فما يتكرر
@@ -21,7 +21,7 @@ export function enqueue(db: PlatformDB, tenant: string, eventKey: string, chats:
 export async function deliver(init: () => Promise<any>, tenant: string) {
   const claim = rid('cl'); const now = Date.now();
   // نحجز الرسايل باسم هالمحاولة، فلو اشتغل deliver مرتين بنفس الوقت ما تنرسل الرسالة مرتين
-  const { doc } = await operationalTx(init, (db: PlatformDB) => {
+  const { doc } = await tx(init, (db: PlatformDB) => {
     const pend = db.outbox.filter((o) => o.tenant_id === tenant && o.status === 'pending' && o.attempts < 5 && (!(o as any).claimed_at || now - (o as any).claimed_at > 30000));
     if (!pend.length) return NOOP;
     for (const o of pend) {
@@ -41,8 +41,6 @@ export async function deliver(init: () => Promise<any>, tenant: string) {
     results[o.id] = { ok: !!r.ok, err: r.ok ? undefined : String(r.description || 'failed').slice(0, 120) };
     if (!r.ok) console.warn('[tg] send failed', o.event_key.split('>')[0], results[o.id].err); // نسجل بهدوء ونكمل
   }));
-  // Persist the outcome of an already claimed dispatch even if access expired
-  // in flight; denying this acknowledgement would cause duplicate deliveries.
   await tx(init, (db: PlatformDB) => {
     for (const o of db.outbox) { const r = results[o.id]; if (!r) continue; if (r.ok) { o.status = 'sent'; o.sent_at = Date.now(); o.error = undefined; } else { o.error = r.err; if (o.attempts >= 5) o.status = 'failed'; } }
   }, tenant);

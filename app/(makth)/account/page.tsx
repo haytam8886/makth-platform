@@ -6,21 +6,7 @@ import { api } from "@/src/ui/client";
 
 export default function Account() {
   async function finishSignIn() {
-    if (sessionStorage.getItem("makth_admin_invite")) {
-      location.assign("/workspace");
-      return;
-    }
-    try {
-      const d = await api("/api/company");
-      location.assign(
-        d.access?.allowed &&
-          ["owner", "manager", "tech", "reporter"].includes(d.actor?.role)
-          ? "/maintenance"
-          : "/workspace",
-      );
-    } catch {
-      location.assign("/workspace");
-    }
+    location.assign("/workspace");
   }
   const [mode, setMode] = useState("login"),
     [message, setMessage] = useState(""),
@@ -134,17 +120,17 @@ export default function Account() {
     <div className="mk">
       <div className="mk-wrap">
         <header className="mk-head">
-          <Link href="/" className="mk-logo">
+          <Link href="/landing" className="mk-logo">
             <img src="/brand/makth-symbol.svg" alt="" />
             مكث
           </Link>
           <Link href="/workspace" className="mk-textlink">
-            لوحة الشركة
+            حساب المنصة
           </Link>
         </header>
       </div>
       <main className="mk-account">
-        <span className="mk-eyebrow">الصيانة وطلبات النزلاء</span>
+        <span className="mk-eyebrow">حسابات منصة مكث</span>
         <h1>{title}</h1>
         <p>
           {mode === "register"

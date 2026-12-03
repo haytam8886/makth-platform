@@ -1,17 +1,12 @@
-// مرجع اللغات المركزي للمنصة. لإضافة لغة أضف JSON وسجله في DICTS أدناه.
+// مرجع اللغات المركزي للمنصة. كل لغة ملف JSON في هالمجلد، وإضافة لغة = إضافة ملف بس (يلتقط تلقائي وقت البناء).
 // شكل الملف: { _meta: { name (اسم اللغة بلغتها), dir: 'rtl'|'ltr', flag?, order?, locale? (للأرقام والتواريخ) }, ui: {مفتاح: نص}, data: {نص عربي: ترجمته}, err: {رسالة عربية: ترجمتها} }
-// المتغيرات داخل النص تنكتب {name}. الاحتياط: اللغة ← العربي (المصدر). اسم العميل مفتاح واحد brand.name: «سُرى» بالعربي و«Sura» بالحروف اللاتينية.
+// المتغيرات داخل النص تنكتب {name}. الاحتياط: اللغة ← العربي (المصدر). اسم العميل مفتاح واحد brand.name: «مكث» بالعربي و«Makth» بالحروف اللاتينية.
 // scripts/check-i18n.mjs يفشّل البناء لو لغة ناقصها مفتاح أو متغير.
-import ar from './ar.json';
-import bn from './bn.json';
-import en from './en.json';
-import hi from './hi.json';
-import ne from './ne.json';
-import tl from './tl.json';
-import ur from './ur.json';
+declare const require: any;
 export type Dict = { _meta: { name: string; dir: 'rtl' | 'ltr'; flag?: string; order?: number; locale?: string }; ui: Record<string, string>; plural?: Record<string, Partial<Record<PluralCat, string>>>; data?: Record<string, string>; err?: Record<string, string> };
-// Static imports work in the browser, Next.js server handlers and Node tests.
-export const DICTS: Record<string, Dict> = { ar, bn, en, hi, ne, tl, ur } as Record<string, Dict>;
+const ctx = require.context('./', false, /^\.\/[a-z]{2,3}(-[A-Za-z]+)?\.json$/);
+export const DICTS: Record<string, Dict> = {};
+for (const k of ctx.keys()) DICTS[k.replace(/^\.\/|\.json$/g, '')] = ctx(k);
 export const SOURCE = 'ar';
 export const LANGS = Object.entries(DICTS).map(([code, d]) => ({ code, name: d._meta.name, dir: d._meta.dir, flag: d._meta.flag || '', order: d._meta.order ?? 99 })).sort((a, b) => a.order - b.order);
 export const hasLang = (l?: string | null): l is string => !!l && !!DICTS[l];
@@ -44,7 +39,7 @@ export function td(lang: string | null | undefined, text?: string | null): strin
   let out = text; let hit = false;
   for (const [ar, tr] of Object.entries(d)) if (/^[\p{L} ]+ #$/u.test(ar)) { const w = ar.slice(0, -2); const m = new RegExp('^' + w + '\\s+(\\S+)$').exec(out); if (m) { out = tr.replace('#', m[1]); hit = true; } }
   for (const [ar, tr] of Object.entries(d)) if (ar.startsWith('(') && out.includes(ar)) { out = out.replace(ar, tr); hit = true; }
-  // كلمة كلمة (أسماء الفنادق مثل «سُرى العليا»): اسم العميل من brand.name، والباقي من القاموس. لو بقت كلمة عربية بدون ترجمة نخلي الأصل
+  // كلمة كلمة (أسماء الفنادق مثل «مكث العليا»): اسم العميل من brand.name، والباقي من القاموس. لو بقت كلمة عربية بدون ترجمة نخلي الأصل
   if (/[\u0600-\u06FF]/.test(out)) {
     const brand = t(lang, 'brand.name'); let all = true;
     const w = out.split(/(\s+)/).map((x) => { if (!/[\u0600-\u06FF]/.test(x)) return x; if (/^سُ?رى$/.test(x)) return brand; if (d[x]) return d[x]; all = false; return x; });

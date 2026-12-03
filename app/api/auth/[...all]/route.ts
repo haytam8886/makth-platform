@@ -8,8 +8,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request); const response = await getAuth().handler(request); await recordMfaResponse(request, response);
-    if (response.ok && new URL(request.url).pathname === '/api/auth/sign-out')
-      response.headers.append('Set-Cookie', `sora_s=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
     return response;
   } catch (error) { return apiError(error); }
 }

@@ -43,7 +43,7 @@ export const stKey = (t: MaintTicket) => (t.status === 'assigned' && t.accepted_
 //   2) سياق اختبار (testCtx) ← حساب اختبار/(مثال) بالتعريف المركزي isTestUser. سياق حقيقي ← مو حساب علامته test (زي قبل)
 // النتيجة: ما يوصل جرس لبلاغ ما يقدر صاحبه يفتحه («gone»)، ولا يوصل نشاط اختبار لحساب حقيقي. تلقرام له حارسه المستقل (rcpts/isDry + outbox).
 export const rcptOk = (db: DB, t: MaintTicket, r: User | null | undefined, actor?: User | null) =>
-  !!r && r.active && r.tenant_id === t.tenant_id && !!r.test === !!t.test && seesHotel(db, r, t.hotel_id) && (testCtx(db, t, actor) ? isTestUser(r) : !r.test);
+  !!r && r.tenant_id === t.tenant_id && !!r.test === !!t.test && seesHotel(db, r, t.hotel_id) && (testCtx(db, t, actor) ? isTestUser(r) : !r.test);
 export const bellOk = (db: DB, t: MaintTicket, uid: string, actor?: User | null) => rcptOk(db, t, db.users.find((u) => u.id === uid), actor);
 // م3-1: سقف لكل مستخدم (مو لكل الـ tenant). فوقه الأقدم يتأرشف (مقروء + archived_at) بدل الحذف. التنبيه الأمني sec: غير المقروء ما يتأرشف أبدًا
 export const NOTICE_CAP = 200;
@@ -62,8 +62,8 @@ export function notifyIn(db: DB, userIds: (string | null | undefined)[], t: Main
   }
 }
 // م3-2: مسؤول محصور بفنادق معيّنة ما يوصله جرس ولا تلقرام لبلاغ فندق ثاني
-// (نفس منطق hotelScope/inScope في api.ts: العضوية الفارغة تمنع الوصول؛ عضوية null الصريحة لكل الفنادق).
-export const seesHotel = (db: DB, u: User, hotel?: string | null) => { const ms = (db.memberships || []).filter((m) => m.user_id === u.id && m.tenant_id === u.tenant_id); return ms.some((m) => m.hotel_id === null || m.hotel_id === hotel); };
+// (نفس منطق hotelScope/inScope في api.ts: بدون عضويات أو عضوية null = كل الفنادق). د21 ش3: صار لكل مستلم (seesHotel) مو للمسؤول بس
+export const seesHotel = (db: DB, u: User, hotel?: string | null) => { const ms = (db.memberships || []).filter((m) => m.user_id === u.id && m.tenant_id === u.tenant_id); return !ms.length || ms.some((m) => m.hotel_id === null || m.hotel_id === hotel); };
 // المسؤولين المستلمين: بسياق اختبار (testCtx، نفس حارس تلقرام) حسابات الاختبار/التجريبية بس. بسياق حقيقي: غير حسابات الاختبار الصريحة (زي قبل)
 export const admins = (db: DB, t: MaintTicket, actor?: User | null) => db.users.filter((u) => u.role === 'admin' && u.active && rcptOk(db, t, u, actor));
 const byId = (db: DB, id?: string | null) => db.users.find((u) => u.id === id && u.active) || null;
@@ -74,11 +74,8 @@ export const testCtx = (db: DB, t: MaintTicket, actor?: User | null) => !!t.test
 // بلاغات الاختبار ما توصل إلا لحسابات وهمية (dry:)
 function rcpts(db: DB, t: MaintTicket, users: (User | null | undefined)[], withAdminChat = false, actor?: User | null): Rcpt[] {
   const out: Rcpt[] = []; const test = testCtx(db, t, actor);
-  if (withAdminChat && !test && adminChat()) {
-    const owner = db.users.find((u) => u.tg_chat_id === adminChat() && u.role === 'admin' && rcptOk(db, t, u, actor));
-    if (owner) out.push({ chat: adminChat(), lang: userLang(db, owner) });
-  }
-  for (const u of users) if (u?.tg_chat_id && rcptOk(db, t, u, actor)) out.push({ chat: u.tg_chat_id, lang: userLang(db, u) });
+  if (withAdminChat && !test && adminChat()) { const owner = db.users.find((u) => u.tg_chat_id === adminChat()); out.push({ chat: adminChat(), lang: userLang(db, owner || null) }); }
+  for (const u of users) if (u?.tg_chat_id) out.push({ chat: u.tg_chat_id, lang: userLang(db, u) });
   const seen = new Set<string>(); return out.filter((r) => (!test || isDry(r.chat)) && !seen.has(r.chat) && !!seen.add(r.chat));
 }
 function send(db: DB, t: MaintTicket, key: string, to: Rcpt[], body: (l: string) => string, btn?: (l: string) => { text: string; data: string }[] | undefined, actor?: User | null) {

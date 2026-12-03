@@ -27,7 +27,7 @@ export default function AdminInvite() {
   return (
     <div className="mk">
       <main className="mk-account">
-        <Link href="/" className="mk-logo">
+        <Link href="/landing" className="mk-logo">
           <img src="/brand/makth-symbol.svg" alt="" />
           مكث
         </Link>

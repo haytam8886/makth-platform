@@ -1,20 +1,5 @@
-# Makth implementation contract
+# حدود العمل الحالية
 
-Single Next.js app. Existing maintenance source is preserved and adapted by root. All new SQL is PostgreSQL and uses mk_ table prefix; legacy collections remain tenant_id/id/data JSONB and sora_app RLS. No production demo seeding or migrations on build. New resources only.
+التوجيه المعتمد: تعديل لوحة إدارة مكث وصفحة الهبوط فقط. باقي التطبيق هو سورس سُرى الأصلي مع تغيير الاسم إلى مكث، دون تغييرات في الإجراءات أو الواجهات أو الصلاحيات أو التخزين.
 
-Shared server modules owned by core agent:
-- src/saas/db.ts: query<T>(sql, params?) -> Promise<T[]>; transaction(fn(client)) with pg PoolClient. DB URL: PREVIEW_DATABASE_URL for VERCEL_ENV=preview, DATABASE_URL_APP || DATABASE_URL otherwise; missing DB throws, no fallback.
-- src/saas/context.ts: getActor(request: Request): Promise<Actor|null>; requireActor(request): Promise<Actor>; requireOwner(request): Promise<Actor>; requirePlatformAdmin(request): Promise<Actor>; requireOperational(actor): Promise<void>; assertCompanyOperational(companyId): Promise<void>.
-- Actor = { userId: string; companyId: string|null; legacyUserId: string|null; role: 'platform_admin'|'owner'|'manager'|'tech'|'reporter'|'service'; email?:string; name:string; department?:string|null; hotelIds?:string[] }.
-- src/saas/http.ts: apiError(error): Response; json(data,status?): Response; assertSameOrigin(request):void. ApiError class(status:number,code:string,message:string).
-- src/saas/auth.ts: export getAuth() lazy Better Auth instance (pg adapter, email verification, reset, twoFactor, DB rate limit, no cookie-cache bypass of server authorization). Auth tables use separate mk_auth_* names to avoid users collision. /api/auth/[...all] mounted.
-
-Core schema owns mk_companies(id text PK,name text,slug text UNIQUE,owner_user_id text UNIQUE,status pending/approved/suspended/rejected,trial_days int default14,created_at timestamptz); mk_memberships(user_id text UNIQUE,company_id text,legacy_user_id text,role text); mk_platform_admins(user_id text PK); mk_audit(id text PK,company_id text nullable,actor_id text,action text,data jsonb,created_at timestamptz).
-
-Billing agent owns db/migrations/002_billing.sql and src/billing/** and /api/billing/** /api/webhooks/streampay /api/jobs/billing. Tables mk_plans, mk_subscriptions, mk_billing_orders, mk_invoices, mk_payments, mk_webhook_events, mk_billing_actions. Exports src/billing/access.ts assertCompanyAccess(companyId): Promise<void>; getCompanyAccess(companyId) -> {allowed:boolean,reason:string,trialEnd?:string,paidThrough?:string}. Core requireOperational calls assertCompanyAccess after company approved check. No circular context import in access.ts.
-
-Guest agent owns db/migrations/003_guest.sql and src/guest/** /api/guest/** /api/services/**. Uses query, transaction, getActor, requireOperational, assertCompanyOperational, apiError/json/SameOrigin. New mk_guest_requests includes company_id, hotel_id, location_id, department maintenance/cleaning/hospitality/reception, status, tracking_hash, linked_ticket_id, created_at. Guest public room token uses legacy locations data.public_token. Tracking token per request, never room history. Staff services restricted to actor department/hotelIds, owner full company. Maintenance request uses existing createTicket in src/modules/maintenance/api.ts or tx/initDoc properly scoped; new src/guest module internal reporter account per company with no PIN. Root owns all UI and existing files.
-
-New UI fetch contract: GET /api/company -> {actor,company,access}; POST /api/company {name,slug}; /api/platform/companies GET; POST /api/platform/companies/:id {action:'approve'|'reject'|'suspend',trialDays?}; /api/platform/plans GET/POST delegated billing; GET /api/billing -> {plans,subscription,invoices,access}; POST /api/billing/checkout {planId}; POST /api/billing/portal; POST /api/billing/cancel. GET /api/guest/room/:token; POST /api/guest/requests {roomToken,department,description}; GET /api/guest/requests/:trackingToken; GET/PATCH /api/services/requests.
-
-All mutation routes same origin except signed webhooks / authenticated cron. Root installs better-auth, resend, tsx, qrcode dependencies; owns package scripts and UI. Agents do not commit, do not edit other areas; add meaningful tests under tests/core.*, tests/billing.*, tests/guest.*. Report exact schema/API outcomes plus gaps. No stubs, fake successful payment, hardcoded production credentials, unscoped SQL.
+المرجع التنفيذي الحالي: [docs/APPLICATION_SCOPE.md](docs/APPLICATION_SCOPE.md). الاتفاق السابق بين وحدات التنفيذ الذي كان يضيف حارس اشتراك وواجهات تشغيل جديدة لم يعد نطاق العمل المعتمد.

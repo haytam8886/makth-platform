@@ -23,7 +23,6 @@ const headers = [
   { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
 ];
 export default {
-  distDir: process.env.MAKTH_DIST_DIR || '.next',
   reactStrictMode: true,
   poweredByHeader: false,
   serverExternalPackages: ['exceljs'],

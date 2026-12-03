@@ -1,0 +1,71 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ORIGINAL_APP_COMMIT = '17c47c463babb722047c23d427aa22505a767354';
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+export const ORIGINAL_APP_FILES = [
+  'app/page.tsx',
+  'app/api/[...path]/route.ts',
+  'app/demo/route.ts',
+  'app/globals.css',
+  'app/layout.tsx',
+  'public/icon.svg',
+  'public/manifest.webmanifest',
+  'next.config.mjs',
+  'src/modules/maintenance/admin.ts',
+  'src/modules/maintenance/api.ts',
+  'src/modules/maintenance/logic.ts',
+  'src/modules/maintenance/seed.ts',
+  'src/modules/maintenance/types.ts',
+  'src/platform/pg.ts',
+  'src/platform/store.ts',
+  'src/platform/outbox.ts',
+  'src/platform/i18n/index.ts',
+  ...['ar', 'bn', 'en', 'hi', 'ne', 'tl', 'ur'].map(lang => `src/platform/i18n/${lang}.json`),
+];
+const UNCHANGED_FILES = new Set(['app/globals.css', 'next.config.mjs']);
+const lf = value => value.replace(/\r\n/g, '\n');
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+
+/** Display-name replacement only: technical sora_* identifiers are deliberately preserved. */
+export function brandNameOnly(source) {
+  return source.replace(/سُرى|سورا/g, 'مكث').replace(/\b(?:Sora|Sura)\b/g, 'Makth');
+}
+
+export function expectedOriginalFile(path, original) {
+  if (UNCHANGED_FILES.has(path)) return lf(original);
+  const branded = brandNameOnly(original);
+  return lf(path === 'public/icon.svg' ? branded.replace(/>س<\/text>/g, '>م</text>') : branded);
+}
+
+/** Compare the shipped application to the actual supplied Git baseline, without executing it. */
+export function compareOriginalApplication(root = ROOT) {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${ORIGINAL_APP_COMMIT}^{commit}`], { cwd: root, stdio: 'ignore' });
+  } catch {
+    throw new Error(`Original application commit ${ORIGINAL_APP_COMMIT} is unavailable. Fetch repository history before checking application parity.`);
+  }
+  const files = ORIGINAL_APP_FILES.map(path => {
+    const original = execFileSync('git', ['show', `${ORIGINAL_APP_COMMIT}:${path}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const expected = expectedOriginalFile(path, original);
+    let actual;
+    try { actual = lf(readFileSync(resolve(root, path), 'utf8')); }
+    catch { return { file: path, match: false, reason: 'missing_file', expectedSha256: sha256(expected) }; }
+    return { file: path, match: actual === expected, expectedSha256: sha256(expected), actualSha256: sha256(actual) };
+  });
+  return { baseline: ORIGINAL_APP_COMMIT, files, mismatches: files.filter(file => !file.match) };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const result = compareOriginalApplication();
+    if (result.mismatches.length) {
+      console.error('Application boundary mismatch:');
+      for (const file of result.mismatches) console.error(`- ${file.file}${file.reason ? ` (${file.reason})` : ''}`);
+      process.exitCode = 1;
+    } else console.log(`Application boundary verified: ${result.files.length} original files; name changes only; CSS and Next configuration unchanged.`);
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+}

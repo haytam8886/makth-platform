@@ -7,7 +7,7 @@ export interface Timing { prio: Record<Priority, { respond_m: number; fix_m: num
 export type TimingPatch = { prio?: Partial<Record<Priority, Partial<{ respond_m: number; fix_m: number }>>>; escalation?: EscStage[]; remind_m?: number; autoclose_m?: number };
 export interface MaintCategory { id: string; tenant_id: string; name: string; icon: string; issues: string[]; prio: Record<string, Priority>; tech_id: string | null; active: boolean; timing?: TimingPatch | null }
 export interface MaintInvoice { id: string; attachment_id: string; amount: number | null; note?: string; at: number; by: string }
-export interface MaintEvent { at: number; by: string; type: string; note?: string; client_action_id?: string; client_action_hash?: string }
+export interface MaintEvent { at: number; by: string; type: string; note?: string }
 export interface MaintTicket {
   id: string; tenant_id: string; no: number; version: number;
   hotel_id: string; location_id: string; category_id: string; issue: string; desc?: string; photo_id?: string | null;
