@@ -1232,7 +1232,7 @@ function Platform({ run, busy }: any) {
               name="price"
               required
               type="number"
-              min="0.01"
+              min="1"
               step="0.01"
             />
           </div>
@@ -1284,7 +1284,11 @@ function Platform({ run, busy }: any) {
                   <td>{p.name}</td>
                   <td>{p.version}</td>
                   <td>{p.months} أشهر</td>
-                  <td>{(p.price_halalas / 100).toFixed(2)} ر.س</td>
+                  <td>
+                    {p.price_halalas == null
+                      ? "غير محدد"
+                      : (p.price_halalas / 100).toFixed(2) + " ر.س"}
+                  </td>
                   <td>
                     {p.enabled
                       ? "متاحة"
