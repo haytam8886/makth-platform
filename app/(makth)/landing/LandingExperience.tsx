@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import MakthScene from "./MakthScene";
+import { useScrollStory } from "./useScrollStory";
 
 type Stage = 0 | 1 | 2 | 3;
 type IconName =
@@ -164,6 +165,10 @@ export default function LandingExperience() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [months, setMonths] = useState(6);
+  const { storyRef, visualRef, jumpToStage, enhanced } = useScrollStory(
+    setStage,
+    reducedMotion,
+  );
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => setReducedMotion(preference.matches);
@@ -212,7 +217,7 @@ export default function LandingExperience() {
             className={`mkl-navigation ${menuOpen ? "is-open" : ""}`}
             aria-label="التنقل الرئيسي"
           >
-            <a href="#journey" onClick={() => setMenuOpen(false)}>
+            <a href="#maintenance-story" onClick={() => setMenuOpen(false)}>
               رحلة البلاغ
             </a>
             <a href="#features" onClick={() => setMenuOpen(false)}>
@@ -253,68 +258,115 @@ export default function LandingExperience() {
                   <a className="mkl-button" href="/">
                     افتح التطبيق <Icon name="arrow" />
                   </a>
-                  <a className="mkl-text-link" href="#journey">
+                  <a className="mkl-text-link" href="#maintenance-story">
                     جرّب رحلة البلاغ <span aria-hidden="true">↙</span>
                   </a>
                 </div>
               </div>
             </div>
-            <div
-              className="mkl-hero-stage mkl-enter mkl-enter-third"
-              data-stage={stage}
-            >
-              <div className="mkl-stage-top">
-                <span className="mkl-experience-label">
-                  <span /> تجربة تفاعلية <span className="mkl-label-divider" />{" "}
-                  غرفة ٢٠٤
-                </span>
-                <button
-                  className="mkl-motion-button"
-                  type="button"
-                  onClick={() => setPaused(!paused)}
-                  disabled={reducedMotion}
-                  aria-pressed={paused || reducedMotion}
-                  aria-label={
-                    reducedMotion
-                      ? "الحركة مخففة حسب إعدادات الجهاز"
-                      : paused
-                        ? "تشغيل الحركة"
-                        : "إيقاف الحركة"
-                  }
+          </div>
+          <div
+            ref={storyRef}
+            id="maintenance-story"
+            className="mkl-scroll-story"
+            data-enhanced={enhanced}
+            role="region"
+            aria-label="رحلة البلاغ مع التمرير"
+          >
+            <div className="mkl-wrap wrap mkl-scroll-grid">
+              <ol className="mkl-scroll-chapters">
+                {stages.map((item, index) => (
+                  <li
+                    key={item.title}
+                    id={`mkl-story-step-${index}`}
+                    className={`mkl-scroll-chapter ${stage === index ? "is-active" : ""}`}
+                    aria-current={stage === index ? "step" : undefined}
+                  >
+                    <div className="mkl-scroll-copy">
+                      <div className="mkl-scroll-kicker">
+                        <span className="mkl-scroll-number">0{index + 1}</span>
+                        <span className="mkl-scroll-role">{item.role}</span>
+                      </div>
+                      <h2>{item.title}</h2>
+                      <p>{item.description}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <div ref={visualRef} className="mkl-scroll-visual">
+                <div
+                  className="mkl-hero-stage mkl-enter mkl-enter-third"
+                  data-stage={stage}
                 >
-                  <Icon name={paused ? "play" : "pause"} />
-                  <span>
-                    {reducedMotion
-                      ? "الحركة مخففة"
-                      : paused
-                        ? "تشغيل الحركة"
-                        : "إيقاف الحركة"}
-                  </span>
-                </button>
-              </div>
-              <MakthScene stage={stage} paused={paused || reducedMotion} />
-              <div className="mkl-scene-status" aria-live="polite">
-                <span className={`mkl-status-light stage-${stage}`} />
-                {current.status}
-              </div>
-            </div>
-            <div className="mkl-stage-controls" aria-label="مراحل تجربة البلاغ">
-              {stages.map((item, index) => (
-                <button
-                  type="button"
-                  key={item.title}
-                  aria-pressed={stage === index}
-                  className={stage === index ? "is-active" : ""}
-                  onClick={() => setStage(index as Stage)}
+                  <div className="mkl-stage-top">
+                    <span className="mkl-experience-label">
+                      <span /> تجربة تفاعلية{" "}
+                      <span className="mkl-label-divider" /> غرفة ٢٠٤
+                    </span>
+                    <button
+                      className="mkl-motion-button"
+                      type="button"
+                      onClick={() => setPaused(!paused)}
+                      disabled={reducedMotion}
+                      aria-pressed={paused || reducedMotion}
+                      aria-label={
+                        reducedMotion
+                          ? "الحركة مخففة حسب إعدادات الجهاز"
+                          : paused
+                            ? "تشغيل الحركة"
+                            : "إيقاف الحركة"
+                      }
+                    >
+                      <Icon name={paused ? "play" : "pause"} />
+                      <span>
+                        {reducedMotion
+                          ? "الحركة مخففة"
+                          : paused
+                            ? "تشغيل الحركة"
+                            : "إيقاف الحركة"}
+                      </span>
+                    </button>
+                  </div>
+                  <MakthScene stage={stage} paused={paused || reducedMotion} />
+                  <div className="mkl-scene-status" aria-live="polite">
+                    <span className={`mkl-status-light stage-${stage}`} />
+                    {current.status}
+                  </div>
+                </div>
+                <div className="mkl-scroll-current" aria-live="polite">
+                  <div className="mkl-scroll-kicker">
+                    <span className="mkl-scroll-number">0{stage + 1}</span>
+                    <span className="mkl-scroll-role">{current.role}</span>
+                  </div>
+                  <h2>{current.title}</h2>
+                  <p>{current.description}</p>
+                </div>
+                <div
+                  className="mkl-stage-controls"
+                  aria-label="مراحل تجربة البلاغ"
                 >
-                  <span className="mkl-stage-number">0{index + 1}</span>
-                  <Icon name={item.icon} />
-                  <span>{item.title}</span>
-                  <span className="mkl-control-arrow" aria-hidden="true">
-                    ←
-                  </span>
-                </button>
-              ))}
+                  {stages.map((item, index) => (
+                    <button
+                      type="button"
+                      key={item.title}
+                      aria-pressed={stage === index}
+                      className={stage === index ? "is-active" : ""}
+                      onClick={() => jumpToStage(index as Stage)}
+                    >
+                      <span className="mkl-stage-number">0{index + 1}</span>
+                      <Icon name={item.icon} />
+                      <span>{item.title}</span>
+                      <span className="mkl-control-arrow" aria-hidden="true">
+                        ←
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <p className="mkl-scroll-hint">
+                  <span aria-hidden="true">↓</span> مرّر لأسفل لتتابع البلاغ خطوة
+                  بخطوة
+                </p>
+              </div>
             </div>
           </div>
         </section>

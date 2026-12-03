@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import LandingExperience from "./LandingExperience";
 import "./landing.css";
+import "./story.css";
 
 export const metadata: Metadata = {
   title: { absolute: "مكث — إدارة صيانة الفنادق" },
