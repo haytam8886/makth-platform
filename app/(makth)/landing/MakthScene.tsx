@@ -166,10 +166,8 @@ export default function MakthScene({ stage, paused }: SceneProps) {
       if (initialized || disposed) return;
       initialized = true;
       try {
-        const [T, { RoundedBoxGeometry }] = await Promise.all([
-          import("three"),
-          import("three/examples/jsm/geometries/RoundedBoxGeometry.js"),
-        ]);
+        const T = await import("./scene-engine");
+        const { RoundedBoxGeometry } = T;
         if (disposed) return;
 
         const renderer = new T.WebGLRenderer({

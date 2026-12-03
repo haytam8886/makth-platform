@@ -1,0 +1,25 @@
+// Keep the lazy scene boundary explicit so unused engine exports can be removed.
+export {
+  ACESFilmicToneMapping,
+  CylinderGeometry,
+  DirectionalLight,
+  ExtrudeGeometry,
+  Group,
+  HemisphereLight,
+  MathUtils,
+  Mesh,
+  MeshPhysicalMaterial,
+  OrthographicCamera,
+  Path,
+  PCFSoftShadowMap,
+  PlaneGeometry,
+  Scene,
+  ShadowMaterial,
+  Shape,
+  SphereGeometry,
+  SRGBColorSpace,
+  TorusGeometry,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+export { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
