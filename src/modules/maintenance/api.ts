@@ -1,7 +1,8 @@
 import type { DB, MaintTicket, Priority } from './types';
+import { createHash } from 'node:crypto';
 import { pinScheme, hasPin } from '@/src/platform/pinauth';
 import { MODULE } from './types';
-import type { User } from '@/src/platform/types';
+import type { User, Attachment } from '@/src/platform/types';
 import { rid } from '@/src/platform/auth';
 import { PRIOS, OPEN, admins, notifyIn, qNew, qStatus, stats, setDues, timingFor } from './logic';
 import { t as tr, hasLang, SOURCE } from '@/src/platform/i18n';
@@ -14,11 +15,19 @@ export const moduleOn = (db: DB, tenant: string, hotel?: string | null) => db.te
 // الفنادق المسموحة للمستخدم من العضويات (null = كل الفنادق)
 export function hotelScope(db: DB, u: User): Set<string> | null {
   const ms = db.memberships.filter((m) => m.user_id === u.id && m.tenant_id === u.tenant_id);
-  if (!ms.length || ms.some((m) => m.hotel_id === null)) return null;
+  if (ms.some((m) => m.hotel_id === null)) return null;
   return new Set(ms.map((m) => m.hotel_id!));
 }
 const inScope = (sc: Set<string> | null, hotel: string) => !sc || sc.has(hotel);
 const fileUrl = (id?: string | null) => (id ? `/api/files/${id}` : null);
+
+// An upload belongs to its linked ticket after submission. Moving an employee
+// to another hotel must also revoke access to files they uploaded previously.
+export function canReadAttachment(db: DB, user: User, attachment: Attachment): boolean {
+  if (attachment.tenant_id !== user.tenant_id) return false;
+  if (!attachment.ref_id) return attachment.uploaded_by === user.id;
+  return view(db, user).tickets.some(ticket => ticket.id === attachment.ref_id);
+}
 
 // الدفعة 13 (C): مين يشوف مين بقائمة المستخدمين
 //   - الجهة: حساب الاختبار/التجريبي يشوف حسابات الاختبار بس، والحقيقي يشوف الحقيقيين بس (isTestUser على الطرفين)
@@ -50,8 +59,8 @@ export function view(db: DB, u: User) {
   const tkAll = new Set(db.maint_tickets.filter((t) => t.tenant_id === T).map((t) => t.id)); const seenIds = new Set(all.map((t) => t.id));
   const noticeVisible = (n: any) => { if (tkAll.has(n.ref_id)) return seenIds.has(n.ref_id); const nt = !!n.test || testIds.has(n.ref_id); return isTestUser(u) ? nt : !nt; };
   return {
-    me: { id: u.id, name: u.name, role: u.role, title: u.title, tg: !!u.tg_chat_id, lang: u.lang || null, lang_ok: !!u.lang_ok || !!u.lang /* اختار لغته، أو المسؤول حددها له ← ما نسأله */, ...(test ? { test: true } : {}), ...(full && !isTestUser(u) ? { owner: true } : {}) /* د18: المسؤول الأساسي (حقيقي وغير محصور بفندق) */ },
-    tenant: { name: db.tenants.find((t) => t.id === T)?.name, settings: db.tenants.find((t) => t.id === T)?.settings },
+    me: { id: u.id, tenant_id: T, name: u.name, role: u.role, title: u.title, tg: !!u.tg_chat_id, lang: u.lang || null, lang_ok: !!u.lang_ok || !!u.lang /* اختار لغته، أو المسؤول حددها له ← ما نسأله */, ...(test ? { test: true } : {}) },
+    tenant: { id: T, name: db.tenants.find((t) => t.id === T)?.name, settings: db.tenants.find((t) => t.id === T)?.settings },
     hotels,
     places: db.locations.filter((l) => l.tenant_id === T && inScope(sc, l.hotel_id)).map((l) => ({ id: l.id, hotel_id: l.hotel_id, hotel: hotels.find((h) => h.id === l.hotel_id)?.name || '', name: l.name, active: l.active })),
     categories: db.maint_categories.filter((c) => c.tenant_id === T),
@@ -88,11 +97,11 @@ export function createTicket(db: DB, u: User, b: any): MaintTicket {
   //  الحين: جلسة «(مثال)» ← فني التصنيف بس لو هو «(مثال)» ونشط، وإلا البلاغ يبقى بدون إسناد (ما يروح لـ«(اختبار)» ولا لحساب حقيقي أبدًا).
   //  جلسة اختبار ثانية ← فني التصنيف لو اختبار ومو «(مثال)»، وإلا أول فني اختبار مو «(مثال)». الحساب الحقيقي: فني التصنيف الحقيقي (ما تغيّر).
   const tst = isTestUser(u); const mithal = (x?: { name?: string } | null) => /\(مثال\)/.test(x?.name || '');
-  const okTech = (id?: string | null) => db.users.find((x) => x.id === id && x.tenant_id === T && x.role === 'tech' && x.active && isTestUser(x) === tst);
+  const okTech = (id?: string | null) => db.users.find((x) => x.id === id && x.tenant_id === T && x.role === 'tech' && x.active && isTestUser(x) === tst && inScope(hotelScope(db, x), loc!.hotel_id));
   const ct = okTech(cat!.tech_id);
   const tech: string | null = !tst ? ct?.id || null
     : mithal(u) ? (ct && mithal(ct) ? ct.id : null)
-    : (ct && !mithal(ct) ? ct.id : db.users.find((x) => isTestUser(x) && !mithal(x) && x.role === 'tech' && x.active && x.tenant_id === T)?.id || null);
+    : (ct && !mithal(ct) ? ct.id : db.users.find((x) => isTestUser(x) && !mithal(x) && x.role === 'tech' && x.active && x.tenant_id === T && inScope(hotelScope(db, x), loc!.hotel_id))?.id || null);
   const other = String(b.issue || '') === 'أخرى';
   const desc = String(b.desc || '').trim().slice(0, 600);
   need(!other || desc || b.photo_id, 'اكتب وش المشكلة', 400);
@@ -123,6 +132,18 @@ const linkAttachment = (db: DB, id: string | null | undefined, ref: string) => {
 export function act(db: DB, u: User, ticketId: string, b: any): { t: MaintTicket; changed: boolean } {
   const T = u.tenant_id; const sc = hotelScope(db, u);
   const t = db.maint_tickets.find((x) => x.id === ticketId && x.tenant_id === T && !!x.test === !!u.test && inScope(sc, x.hotel_id)); need(t, 'البلاغ غير موجود', 404);
+  const clientActionId = b.client_action_id;
+  let actionHash: string | undefined;
+  if (clientActionId !== undefined) {
+    need(typeof clientActionId === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(clientActionId), 'مفتاح الإجراء غير صالح', 400);
+    const fields = ['action', 'tech_id', 'before_id', 'after_id', 'attachment_id', 'amount', 'note', 'reason', 'priority'];
+    actionHash = createHash('sha256').update(JSON.stringify(fields.map(field => [field, b[field] ?? null]))).digest('hex');
+    const previous = t!.events.find(event => event.client_action_id === clientActionId);
+    if (previous) {
+      need(previous.by === u.id && previous.client_action_hash === actionHash, 'استُخدم مفتاح الإجراء لطلب مختلف', 409);
+      return { t: t!, changed: false };
+    }
+  }
   if (b.version === undefined || b.version === null || b.version === '') throw new ApiError('حدّث الصفحة وجرّب', 428); // النسخة إلزامية
   if (+b.version !== t!.version) throw new ApiError('البلاغ تغيّر، حدّث الصفحة', 409);
   const a = String(b.action || ''); const now = Date.now();
@@ -132,7 +153,8 @@ export function act(db: DB, u: User, ticketId: string, b: any): { t: MaintTicket
   switch (a) {
     case 'assign': {
       need(isAdmin && OPEN.includes(tk.status));
-      const tech = db.users.find((x) => x.id === b.tech_id && x.role === 'tech' && x.tenant_id === T && x.active && !!x.test === !!u.test); need(tech, 'اختر فني', 400);
+      const tech = db.users.find((x) => x.id === b.tech_id && x.role === 'tech' && x.tenant_id === T && x.active && !!x.test === !!u.test && inScope(hotelScope(db, x), tk.hotel_id)); need(tech, 'اختر فني ضمن فنادق البلاغ', 400);
+      need(inScope(hotelScope(db, tech!), tk.hotel_id), 'الفني غير مخوّل لهذا الفندق', 403);
       tk.tech_id = tech!.id; tk.assigned_at = now; tk.accepted_at = undefined; if (['new', 'assigned'].includes(tk.status)) tk.status = 'assigned';
       tk.events.push({ at: now, by: u.id, type: 'assigned', note: tech!.name }); extra = `👷 ${tech!.name}`; notifyIn(db, [tech!.id], tk, 'n.assigned', { cat: db.maint_categories.find((c) => c.id === tk.category_id)?.name || '', issue: tk.issue }, u); break;
     }
@@ -158,6 +180,11 @@ export function act(db: DB, u: User, ticketId: string, b: any): { t: MaintTicket
     case 'cancel': need((isAdmin && (OPEN.includes(tk.status) || tk.status === 'done')) || (isRep && repCanWithdraw(tk))); need(reason(b.reason), 'اكتب السبب', 400); tk.status = 'cancelled'; tk.closed_at = now; tk.cancel_reason = reason(b.reason); tk.events.push({ at: now, by: u.id, type: 'cancelled', note: tk.cancel_reason }); extra = '✖️ ' + tk.cancel_reason; notifyIn(db, [tk.reporter_id, tk.tech_id, ...admins(db, tk, u).map((x) => x.id)].filter((x) => x !== u.id), tk, 'n.cancel', { r: tk.cancel_reason }, u); break;
     case 'priority': need(isAdmin && PRIOS.includes(b.priority) && OPEN.includes(tk.status)); tk.priority = b.priority; setDues(db, tk); tk.escalated = false; tk.esc_done = []; tk.events.push({ at: now, by: u.id, type: 'priority', note: b.priority }); break;
     default: throw new ApiError('إجراء غير معروف', 400);
+  }
+  if (clientActionId) {
+    const event = tk.events[tk.events.length - 1];
+    event.client_action_id = clientActionId;
+    event.client_action_hash = actionHash;
   }
   tk.version++; tk.updated_at = now;
   if (prev !== tk.status || a === 'assign' || a === 'accept') qStatus(db, tk, u, '', extra);

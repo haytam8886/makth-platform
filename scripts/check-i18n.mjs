@@ -14,8 +14,8 @@ for (const [l, d] of Object.entries(L)) {
   for (const [k, fs] of Object.entries(d.plural || {})) { if (!(k in src.ui)) { errs.push(`${l}: جمع لمفتاح غير موجود ${k}`); continue; } const base = new Set((d.ui[k].match(/\{(\w+)\}/g) || [])); for (const [c, f] of Object.entries(fs)) { if (!['one', 'two', 'few', 'many', 'other'].includes(c)) errs.push(`${l}: صيغة جمع غريبة ${k}.${c}`); for (const v of f.match(/\{(\w+)\}/g) || []) if (!base.has(v)) errs.push(`${l}: متغير زايد بالجمع ${k}.${c} ${v}`); } }
   if (l !== 'ar') { const base = L.en; for (const sec of ['data', 'err']) for (const k of Object.keys(base[sec] || {})) if (!d[sec]?.[k]) errs.push(`${l}: ${sec} ناقص «${k}»`); }
 }
-if (src.ui['brand.name'] !== 'سُرى') errs.push('brand.name بالعربي لازم سُرى');
-for (const [l, d] of Object.entries(L)) if (!['ar', 'ur'].includes(l) && d.ui['brand.name'] !== 'Sura') errs.push(l + ': brand.name لازم Sura');
+if (src.ui['brand.name'] !== 'مكث') errs.push('brand.name بالعربي لازم سُرى');
+for (const [l, d] of Object.entries(L)) if (!['ar', 'ur'].includes(l) && d.ui['brand.name'] !== 'Makth') errs.push(l + ': brand.name لازم Sura');
 // الأرقام إنجليزية (1 2 3) في كل اللغات (قرار الدفعة 7): أي رقم عربي/هندي/بنغالي/فارسي في النصوص يفشّل البناء
 const NATIVE = /[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF]/;
 for (const [l, d] of Object.entries(L)) for (const sec of ['ui', 'data', 'err']) for (const [k, v] of Object.entries(d[sec] || {})) if (NATIVE.test(String(v))) errs.push(`${l}: رقم غير إنجليزي في ${sec}.${k}`);

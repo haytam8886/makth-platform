@@ -1,12 +1,17 @@
-// مرجع اللغات المركزي للمنصة. كل لغة ملف JSON في هالمجلد، وإضافة لغة = إضافة ملف بس (يلتقط تلقائي وقت البناء).
+// مرجع اللغات المركزي للمنصة. لإضافة لغة أضف JSON وسجله في DICTS أدناه.
 // شكل الملف: { _meta: { name (اسم اللغة بلغتها), dir: 'rtl'|'ltr', flag?, order?, locale? (للأرقام والتواريخ) }, ui: {مفتاح: نص}, data: {نص عربي: ترجمته}, err: {رسالة عربية: ترجمتها} }
 // المتغيرات داخل النص تنكتب {name}. الاحتياط: اللغة ← العربي (المصدر). اسم العميل مفتاح واحد brand.name: «سُرى» بالعربي و«Sura» بالحروف اللاتينية.
 // scripts/check-i18n.mjs يفشّل البناء لو لغة ناقصها مفتاح أو متغير.
-declare const require: any;
+import ar from './ar.json';
+import bn from './bn.json';
+import en from './en.json';
+import hi from './hi.json';
+import ne from './ne.json';
+import tl from './tl.json';
+import ur from './ur.json';
 export type Dict = { _meta: { name: string; dir: 'rtl' | 'ltr'; flag?: string; order?: number; locale?: string }; ui: Record<string, string>; plural?: Record<string, Partial<Record<PluralCat, string>>>; data?: Record<string, string>; err?: Record<string, string> };
-const ctx = require.context('./', false, /^\.\/[a-z]{2,3}(-[A-Za-z]+)?\.json$/);
-export const DICTS: Record<string, Dict> = {};
-for (const k of ctx.keys()) DICTS[k.replace(/^\.\/|\.json$/g, '')] = ctx(k);
+// Static imports work in the browser, Next.js server handlers and Node tests.
+export const DICTS: Record<string, Dict> = { ar, bn, en, hi, ne, tl, ur } as Record<string, Dict>;
 export const SOURCE = 'ar';
 export const LANGS = Object.entries(DICTS).map(([code, d]) => ({ code, name: d._meta.name, dir: d._meta.dir, flag: d._meta.flag || '', order: d._meta.order ?? 99 })).sort((a, b) => a.order - b.order);
 export const hasLang = (l?: string | null): l is string => !!l && !!DICTS[l];

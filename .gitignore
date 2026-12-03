@@ -1,5 +1,11 @@
 node_modules
 .next
+.next-*
 .env*
+!.env.example
+.vercel
+.taste-skill
+test-results
+artifacts
 *.tsbuildinfo
 __pycache__/

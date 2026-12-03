@@ -1,0 +1,15 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+const path=process.argv[2];
+if(!path?.match(/^\.env\.(development|staging|production)\.local$/))throw new Error('Select one independent Makth environment file');
+const env=parseEnv(readFileSync(path,'utf8'));
+const migration=new URL(env.MAKTH_DATABASE_URL_UNPOOLED);
+migration.hostname=migration.hostname.replace('-pooler.','.');
+env.MAKTH_DATABASE_URL_UNPOOLED=migration.toString();
+const runtime=new URL(migration);runtime.hostname=runtime.hostname.replace(/^([^.]+)\./,'$1-pooler.');runtime.username='makth_app';runtime.password=env.MAKTH_APP_DB_PASSWORD;
+env.DATABASE_URL_APP=runtime.toString();
+env.PREVIEW_DATABASE_URL=runtime.toString();
+env.APP_URL ||= 'http://localhost:3000';
+env.BETTER_AUTH_URL ||= env.APP_URL;
+writeFileSync(path,Object.entries(env).map(([k,v])=>`${k}=${v}`).join('\n')+'\n');
+console.log('Prepared independent environment; no secret values displayed.');

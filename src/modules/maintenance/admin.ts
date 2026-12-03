@@ -54,16 +54,14 @@ export async function blobInventory(db: DB, T: string) {
   const used = new Set(db.attachments.filter((a) => a.tenant_id === T).map((a) => a.path));
   const all = async (token: string, prefix?: string) => { const r: any[] = []; let cursor: string | undefined; do { const p: any = await list({ token, prefix, cursor, limit: 1000 }); r.push(...p.blobs); cursor = p.hasMore ? p.cursor : undefined; } while (cursor && r.length < 20000); return r; };
   const row = (b: any) => ({ path: b.pathname, size: b.size, at: b.uploadedAt });
-  const lt = process.env.LEGACY_PUBLIC_BLOB_TOKEN;
-  if (lt) { try { const b = await all(lt); out.legacy_public = { count: b.length, bytes: b.reduce((s, x) => s + x.size, 0), files: b.map(row) }; } catch (e: any) { out.legacy_public = { error: String(e?.message || e).slice(0, 120) }; } }
   const pt = process.env.BLOB_READ_WRITE_TOKEN;
   if (pt) {
     try {
-      const b = await all(pt);
-      const doc = b.filter((x) => x.pathname === 'sora/db.json'), files = b.filter((x) => x.pathname.startsWith('sora/files/'));
-      const orphan = files.filter((x) => !used.has(x.pathname)), other = b.filter((x) => x.pathname !== 'sora/db.json' && !x.pathname.startsWith('sora/files/'));
-      out.private = { count: b.length, in_use: files.length - orphan.length, old_doc: doc.map(row), orphan_files: orphan.map(row), other: other.map(row) };
-    } catch (e: any) { out.private = { error: String(e?.message || e).slice(0, 120) }; }
+      const prefix = `sora/files/${T}/`;
+      const files = (await all(pt, prefix)).filter(x => x.pathname.startsWith(prefix));
+      const orphan = files.filter((x) => !used.has(x.pathname));
+      out.private = { count: files.length, in_use: files.length - orphan.length, orphan_files: orphan.map(row) };
+    } catch { out.private = { error: 'تعذر قراءة مخزون ملفات الشركة.' }; }
   }
   return out;
 }
