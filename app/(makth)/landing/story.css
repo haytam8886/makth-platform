@@ -1,4 +1,4 @@
-/* The entire maintenance story plays in one quiet viewport. */
+/* A brand introduction leads into the maintenance story's quiet viewport. */
 .mk .mkl {
   position: relative;
   overflow-x: clip;
@@ -12,20 +12,75 @@
   border: 0;
 }
 
-.mk .mkl .mkl-hero {
-  display: block;
-  min-height: 0;
-  padding: 0;
+.mk .mkl .mkl-welcome {
+  display: grid;
+  align-items: center;
+  min-height: 100svh;
+  padding-block: 126px 64px;
 }
 
-.mk .mkl .mkl-story-page-title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.mk .mkl .mkl-welcome-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.85fr);
+  align-items: center;
+  gap: clamp(40px, 6vw, 100px);
+}
+
+.mk .mkl .mkl-welcome h1 {
+  font-family: "El Messiri", Cairo, sans-serif;
+  font-size: clamp(48px, 4.8vw, 72px);
+  font-weight: 700;
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.mk .mkl .mkl-welcome-copy > p {
+  max-width: 590px;
+  margin-block: 28px 32px;
+  color: var(--mkl-muted);
+  font-size: clamp(18px, 1.5vw, 21px);
+  line-height: 1.95;
+}
+
+.mk .mkl .mkl-welcome .mkl-actions {
+  gap: 28px;
+}
+
+.mk .mkl .mkl-welcome .mkl-button,
+.mk .mkl .mkl-welcome .mkl-text-link {
+  font-size: 14px;
+}
+
+.mk .mkl .mkl-welcome-brand {
+  display: grid;
+  place-items: center;
+}
+
+.mk .mkl .mkl-welcome-brand img {
+  display: block;
+  width: min(100%, 420px);
+  height: auto;
+}
+
+@keyframes mkl-welcome-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mk .mkl .mkl-welcome-copy,
+  .mk .mkl .mkl-welcome-brand {
+    animation: mkl-welcome-enter 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .mk .mkl .mkl-welcome-brand {
+    animation-delay: 100ms;
+  }
 }
 
 .mk .mkl .mkl-scroll-story {
@@ -154,6 +209,16 @@
 }
 
 @media (max-width: 900px) {
+  .mk .mkl .mkl-welcome {
+    padding-block: 112px 48px;
+  }
+  .mk .mkl .mkl-welcome-grid {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.7fr);
+    gap: 30px;
+  }
+  .mk .mkl .mkl-welcome h1 {
+    font-size: clamp(40px, 5.3vw, 48px);
+  }
   .mk .mkl .mkl-scroll-stage {
     grid-template-areas: "scene" "copy";
     grid-template-columns: minmax(0, 1fr);
@@ -182,6 +247,28 @@
   }
   .mk .mkl .mkl-story-fallback {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .mk .mkl .mkl-welcome-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .mk .mkl .mkl-welcome h1 {
+    font-size: clamp(31px, 8.8vw, 46px);
+    line-height: 1.5;
+  }
+  .mk .mkl .mkl-welcome-copy > p {
+    margin-block: 20px 26px;
+    font-size: 17px;
+    line-height: 1.9;
+  }
+  .mk .mkl .mkl-welcome-brand img {
+    width: min(42vw, 180px);
+  }
+  .mk .mkl .mkl-welcome .mkl-actions {
+    gap: 18px;
   }
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { storyProgressAt } from "./story-motion";
 
 export type StoryStage = 0 | 1 | 2 | 3;
 
@@ -46,7 +47,7 @@ export function useScrollStory(reducedMotion = false) {
         1,
         bounds.height - visual.getBoundingClientRect().height,
       );
-      target = Math.min(3, Math.max(0, (-bounds.top / distance) * 3));
+      target = storyProgressAt((-bounds.top / distance) * 3);
       if (!frame) frame = requestAnimationFrame(tick);
     };
     const resize = new ResizeObserver(measure);

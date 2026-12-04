@@ -3,6 +3,14 @@ export function smooth(from: number, to: number, value: number) {
   return t * t * (3 - 2 * t);
 }
 
+/** Hold each completed step briefly so its full explanation can be read. */
+export function storyProgressAt(position: number) {
+  const bounded = Math.min(3, Math.max(0, position));
+  const station = Math.min(2, Math.floor(bounded));
+  const phase = bounded - station;
+  return station + Math.min(1, Math.max(0, (phase - 0.14) / 0.72));
+}
+
 /** The outgoing solid becomes a point cloud before the incoming solid appears. */
 export function transitionAt(progress: number) {
   const from = Math.min(2, Math.floor(progress));

@@ -102,35 +102,35 @@ const stages: {
   status: string;
 }[] = [
   {
-    title: "رفع البلاغ",
+    title: "المبلّغ يرفع البلاغ",
     role: "المبلّغ",
     icon: "report",
     description:
-      "الموقع والتصنيف ووصف العطل. يبدأ الفريق بتفاصيل واضحة من أول بلاغ.",
+      "يحدد الفندق والغرفة ونوع العطل، ويكتب التفاصيل ثم يرسل البلاغ للإدارة.",
     status: "بلاغ جديد",
   },
   {
-    title: "إسناد المهمة",
+    title: "الإدارة تسند المهمة",
     role: "الإدارة",
     icon: "assign",
     description:
-      "تراجع الإدارة البلاغ وتحوّله للفني المختص، ليصبح لكل مهمة مسؤول محدد.",
+      "تراجع الإدارة تفاصيل البلاغ، وتختار الفني المختص ليصبح مسؤولًا عن المهمة.",
     status: "أُسند للفني",
   },
   {
-    title: "توثيق الإنجاز",
+    title: "الفني يصلح ويوثّق",
     role: "الفني",
     icon: "tool",
     description:
-      "يستلم الفني المهمة، ويحدّث حالتها ويوثّق العمل بصور قبل الإصلاح وبعده.",
+      "يستلم الفني المهمة، ويحدّث حالتها ويرفق صورًا قبل الإصلاح وبعده لتوضيح ما أُنجز.",
     status: "تم توثيق الإصلاح",
   },
   {
-    title: "مراجعة وإغلاق",
+    title: "الإدارة تراجع وتغلق",
     role: "المراجع",
     icon: "check",
     description:
-      "تراجع الإدارة النتيجة والصور، وتعتمد الإنجاز أو تعيد البلاغ للمتابعة.",
+      "تراجع الإدارة العمل والصور، ثم تعتمد الإنجاز وتغلق البلاغ أو تعيده للفني للمتابعة.",
     status: "تمت المراجعة",
   },
 ];
@@ -333,12 +333,40 @@ export default function LandingExperience() {
         </div>
       </header>
       <main id="mkl-main">
-        <section className="mkl-hero" aria-labelledby="mkl-title" data-enter>
-          <h1 id="mkl-title" className="mkl-story-page-title">
-            مكث لإدارة صيانة الفنادق، من البلاغ إلى الإنجاز.
-          </h1>
-          <MaintenanceStory reducedMotion={reducedMotion} />
+        <section className="mkl-welcome" aria-labelledby="mkl-title" data-enter>
+          <div className="mkl-wrap wrap mkl-welcome-grid">
+            <div className="mkl-welcome-copy">
+              <h1 id="mkl-title">
+                مكث لإدارة الصيانة.
+                <br />
+                كل بلاغ، حتى الإنجاز.
+              </h1>
+              <p>
+                بلاغات الصيانة، فريق العمل، وصور الإنجاز في مكان واحد. تابع
+                صيانة فندقك من تسجيل العطل وإسناده للفني، حتى مراجعة الإصلاح
+                وإغلاق البلاغ.
+              </p>
+              <div className="mkl-actions">
+                <a href="/" className="mkl-button">
+                  افتح التطبيق <Icon name="arrow" />
+                </a>
+                <a href="#maintenance-story" className="mkl-text-link">
+                  اكتشف رحلة البلاغ <Icon name="arrow" />
+                </a>
+              </div>
+            </div>
+            <div className="mkl-welcome-brand" aria-hidden="true">
+              <img
+                src="/brand/makth-symbol.svg"
+                alt=""
+                width="420"
+                height="420"
+              />
+            </div>
+          </div>
         </section>
+
+        <MaintenanceStory reducedMotion={reducedMotion} />
 
         <section
           className="mkl-features"
