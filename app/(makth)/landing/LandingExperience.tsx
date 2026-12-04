@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import MakthScene from "./MakthScene";
 import { useScrollStory } from "./useScrollStory";
 
-type Stage = 0 | 1 | 2 | 3;
 type IconName =
   | "report"
   | "assign"
@@ -154,8 +153,7 @@ const faqs = [
 ];
 
 function MaintenanceStory({ reducedMotion }: { reducedMotion: boolean }) {
-  const { storyRef, visualRef, progress, stage, jumpToStage } =
-    useScrollStory(reducedMotion);
+  const { storyRef, visualRef, progress, stage } = useScrollStory();
   return (
     <div
       ref={storyRef}
@@ -184,14 +182,6 @@ function MaintenanceStory({ reducedMotion }: { reducedMotion: boolean }) {
               progress={reducedMotion ? stage : progress}
             />
           </div>
-          <div className="mkl-story-topline">
-            <span className="mkl-experience-label">
-              <span /> رحلة بلاغ الغرفة ٢٠٤
-            </span>
-            <span className="mkl-story-playhead" aria-hidden="true">
-              0{stage + 1} / 04
-            </span>
-          </div>
           <div className="mkl-story-caption" aria-live="polite">
             {stages.map((item, index) => {
               const distance = progress - index;
@@ -207,49 +197,11 @@ function MaintenanceStory({ reducedMotion }: { reducedMotion: boolean }) {
                     transform: `translateY(${reducedMotion ? 0 : distance * -12}px)`,
                   }}
                 >
-                  <div className="mkl-scroll-kicker">
-                    <span className="mkl-scroll-number">0{index + 1}</span>
-                    <span className="mkl-scroll-role">{item.role}</span>
-                  </div>
                   <h2>{item.title}</h2>
                   <p>{item.description}</p>
-                  <span className="mkl-story-status">
-                    <span className={`mkl-status-light stage-${index}`} />
-                    {item.status}
-                  </span>
                 </div>
               );
             })}
-          </div>
-          <div className="mkl-story-bottom">
-            <nav className="mkl-story-track" aria-label="مراحل رحلة البلاغ">
-              {stages.map((item, index) => (
-                <button
-                  key={item.title}
-                  type="button"
-                  aria-current={stage === index ? "step" : undefined}
-                  onClick={() => jumpToStage(index as Stage)}
-                >
-                  <span className="mkl-story-track-fill" aria-hidden="true">
-                    <span
-                      style={{
-                        transform: `scaleX(${Math.min(1, Math.max(0, (progress / 3) * 4 - index))})`,
-                      }}
-                    />
-                  </span>
-                  <Icon name={item.icon} />
-                  <span>{item.title}</span>
-                </button>
-              ))}
-            </nav>
-            <div className="mkl-story-bottom-row">
-              <p className="mkl-scroll-hint">
-                <span aria-hidden="true">↓</span> مرّر لتحرّك المشهد
-              </p>
-              <a className="mkl-story-skip" href="#features">
-                تجاوز العرض <Icon name="arrow" />
-              </a>
-            </div>
           </div>
         </div>
       </div>
@@ -339,34 +291,9 @@ export default function LandingExperience() {
       </header>
       <main id="mkl-main">
         <section className="mkl-hero" aria-labelledby="mkl-title" data-enter>
-          <div className="mkl-wrap wrap">
-            <div className="mkl-hero-head">
-              <div className="mkl-enter mkl-enter-first">
-                <span className="mkl-eyebrow">
-                  <span className="mkl-line" /> إدارة صيانة الفنادق في ٤ مراحل
-                </span>
-                <h1 id="mkl-title">
-                  صيانة فندقك،
-                  <br />
-                  <span>من البلاغ إلى الإنجاز.</span>
-                </h1>
-              </div>
-              <div className="mkl-hero-intro mkl-enter mkl-enter-second">
-                <p>
-                  ارفع البلاغ، وجّهه للفني، ووثّق العمل بالصور. مكث يجمع الفريق
-                  والمراجعة في رحلة واحدة واضحة.
-                </p>
-                <div className="mkl-actions">
-                  <a className="mkl-button" href="/">
-                    افتح التطبيق <Icon name="arrow" />
-                  </a>
-                  <a className="mkl-text-link" href="#maintenance-story">
-                    شاهد رحلة البلاغ <span aria-hidden="true">↙</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
+          <h1 id="mkl-title" className="mkl-story-page-title">
+            مكث لإدارة صيانة الفنادق، من البلاغ إلى الإنجاز.
+          </h1>
           <MaintenanceStory reducedMotion={reducedMotion} />
         </section>
 

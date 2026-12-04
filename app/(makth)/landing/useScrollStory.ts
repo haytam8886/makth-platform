@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type StoryStage = 0 | 1 | 2 | 3;
 
 /** A native scroll position is the playhead. No timer or wheel interception. */
-export function useScrollStory(reducedMotion: boolean) {
+export function useScrollStory() {
   const storyRef = useRef<HTMLDivElement>(null);
   const visualRef = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState(0);
@@ -51,23 +51,5 @@ export function useScrollStory(reducedMotion: boolean) {
     };
   }, []);
 
-  const jumpToStage = useCallback(
-    (target: StoryStage) => {
-      const story = storyRef.current;
-      const visual = visualRef.current;
-      if (!story || !visual) return;
-      const bounds = story.getBoundingClientRect();
-      const distance = Math.max(
-        1,
-        bounds.height - visual.getBoundingClientRect().height,
-      );
-      window.scrollTo({
-        top: scrollY + bounds.top + (distance * target) / 3,
-        behavior: reducedMotion ? "auto" : "smooth",
-      });
-    },
-    [reducedMotion],
-  );
-
-  return { storyRef, visualRef, progress, stage, jumpToStage };
+  return { storyRef, visualRef, progress, stage };
 }

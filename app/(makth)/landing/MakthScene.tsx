@@ -225,8 +225,8 @@ export default function MakthScene({ stage, progress }: SceneProps) {
 
         // One scale, one surface, and a clear gap between the work order and each prop.
         const surface = -0.41;
-        box(5.2, 0.1, 3.15, 0.13, greenInk, root, 0, -0.55, 0);
-        box(5.2, 0.12, 3.15, 0.13, ivory, root, 0, -0.47, 0);
+        const baseTrim = box(5.2, 0.1, 3.15, 0.13, greenInk, root, 0, -0.55, 0);
+        const baseTop = box(5.2, 0.12, 3.15, 0.13, ivory, root, 0, -0.47, 0);
         const shadowMaterial = new T.ShadowMaterial({ opacity: 0.13 });
         materials.add(shadowMaterial);
         const shadow = mesh(
@@ -501,6 +501,62 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           });
         };
 
+        // Keep the assembled pose of every part; the scroll playhead pulls these
+        // layers apart and brings them back, without accumulating transforms.
+        const partsOf = (group: THREE.Group) => {
+          const parts: {
+            mesh: THREE.Mesh;
+            position: THREE.Vector3;
+            rotation: THREE.Euler;
+          }[] = [];
+          group.traverse((object) => {
+            if (object instanceof T.Mesh)
+              parts.push({
+                mesh: object,
+                position: object.position.clone(),
+                rotation: object.rotation.clone(),
+              });
+          });
+          return parts;
+        };
+        const receiptParts = partsOf(receipt);
+        const propParts = stageProps.map(partsOf);
+        const separate = (
+          parts: ReturnType<typeof partsOf>,
+          amount: number,
+          kind: number,
+        ) => {
+          parts.forEach((part, index) => {
+            let x = 0,
+              y = 0,
+              z = 0;
+            if (kind === -1) {
+              x = index === 0 ? -0.22 : 0.08;
+              y = index === 2 ? 0.55 : index === 0 ? -0.06 : 0.1;
+              z =
+                index === 0
+                  ? -0.15
+                  : index === 1
+                    ? 0.17
+                    : 0.35 + (index % 3) * 0.06;
+            } else if (kind === 2) {
+              y = index === 1 ? 0.4 : index === 5 ? 0.18 : 0;
+              z = [0, 0.06, 0.4, 0.72, 0.93, 0.24][index] ?? 0.25;
+            } else {
+              x = index === 0 ? -0.12 : index % 2 ? 0.08 : -0.08;
+              y = index === 1 ? 0.4 : 0.06 + (index % 3) * 0.08;
+              z = index === 0 ? -0.12 : 0.16 + (index % 4) * 0.14;
+            }
+            part.mesh.position.set(
+              part.position.x + x * amount,
+              part.position.y + y * amount,
+              part.position.z + z * amount,
+            );
+            part.mesh.rotation.copy(part.rotation);
+            part.mesh.rotation.y += amount * (index === 0 ? -0.045 : 0.025);
+          });
+        };
+
         scene.add(new T.HemisphereLight("#fffaf0", "#b8c7bc", 2.4));
         key = new T.DirectionalLight("#fff8e9", 3.1);
         key.position.set(-3, 8, 6);
@@ -525,15 +581,13 @@ export default function MakthScene({ stage, progress }: SceneProps) {
         const size = () => {
           const w = Math.max(1, element.clientWidth),
             h = Math.max(1, element.clientHeight);
-          const aspect = w / h,
-            height = Math.max(5.3, (aspect < 1 ? 4.8 : 6.9) / aspect);
-          portrait = aspect < 1;
-          // Fit the complete scene at phone width and leave the lower viewport for copy.
-          const lift = portrait ? height * 0.14 : 0;
+          const aspect = w / h;
+          portrait = window.matchMedia("(max-width: 900px)").matches;
+          const height = Math.max(4.4, (portrait ? 5.2 : 6.2) / aspect);
           camera.left = (-height * aspect) / 2;
           camera.right = (height * aspect) / 2;
-          camera.top = height / 2 - lift;
-          camera.bottom = -height / 2 - lift;
+          camera.top = height / 2;
+          camera.bottom = -height / 2;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h, false);
         };
@@ -542,19 +596,30 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           const p = values.current.progress;
           const ease = (start: number, end: number) =>
             T.MathUtils.smootherstep(p, start, end);
-          receipt.position.set(-1.05, 0.705, 0.48);
+          const phase = p - Math.floor(p);
+          const split = Math.sin(phase * Math.PI) ** 2;
+          receipt.position.set(-1.05, 0.705 + split * 0.18, 0.48);
           receipt.rotation.set(0, 0.27 + 0.025 * Math.sin(p * Math.PI), 0);
           receipt.scale.setScalar(1);
+          separate(receiptParts, split, -1);
+          baseTrim.position.y = -0.55 - split * 0.04;
+          baseTop.position.y = -0.47 + split * 0.06;
           stageProps.forEach((group, index) => {
             const distance = p - index;
             const alpha =
-              1 - T.MathUtils.smoothstep(Math.abs(distance), 0.22, 0.48);
-            group.position.set(
-              1.27 - distance * 0.26,
-              index === 2 ? -0.02 : 0,
-              -0.07,
+              1 - T.MathUtils.smoothstep(Math.abs(distance), 0.14, 0.49);
+            const exploded = T.MathUtils.smoothstep(
+              Math.abs(distance),
+              0.025,
+              0.68,
             );
-            group.rotation.set(0, 0.27 - distance * 0.04, 0);
+            separate(propParts[index], exploded, index);
+            group.position.set(
+              1.27 + distance * 0.55,
+              (index === 2 ? -0.02 : 0) + Math.abs(distance) * 0.18,
+              -0.07 + distance * 0.45,
+            );
+            group.rotation.set(0, 0.27 - distance * 0.1, 0);
             group.scale.setScalar(1);
             fade(group, stageMaterials[index], alpha);
           });
@@ -569,13 +634,14 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           fade(photos, photoMaterials, ease(1.65, 2));
           fade(approval, sealMaterials, ease(2.86, 3));
 
-          // A fixed camera and constant object scale keep every chapter in one visual system.
-          root.position.set(portrait ? 0 : -0.75, 0, 0);
+          // One composition beside the copy, with a fixed camera throughout.
+          root.position.set(0, 0, 0);
           root.rotation.set(0, 0, 0);
-          root.scale.setScalar(portrait ? 1 : 0.96);
+          root.scale.setScalar(1);
           camera.position.set(5.8, 6.2, 12);
           camera.lookAt(0, 0.32, 0);
           element.dataset.renderedProgress = p.toFixed(4);
+          element.dataset.separation = split.toFixed(4);
         };
         const frame = () => {
           raf = 0;
