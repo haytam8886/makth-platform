@@ -6,6 +6,14 @@ import { api } from "@/src/ui/client";
 
 export default function Account() {
   async function finishSignIn() {
+    const companySlug = new URLSearchParams(location.search).get("company");
+    if (companySlug) {
+      const current = await api("/api/company");
+      if (current.company?.slug !== companySlug)
+        throw new Error(
+          "هذا الحساب لا يتبع رابط الشركة المطلوب. استخدم بريد مالك الشركة الصحيح.",
+        );
+    }
     location.assign("/workspace");
   }
   const [mode, setMode] = useState("login"),
@@ -134,7 +142,7 @@ export default function Account() {
         <h1>{title}</h1>
         <p>
           {mode === "register"
-            ? "حساب واحد لشركة واحدة. بعد تحقق البريد ترسل طلب الشركة إلى إدارة مكث."
+            ? "أنشئ شركتك وابدأ تجربة 14 يومًا مجانًا بعد الموافقة وإعداد وسيلة الدفع. حساب مالك واحد لشركة واحدة."
             : mode === "security"
               ? "يتطلب حساب إدارة مكث رمزًا من تطبيق مصادقة."
               : "أدخل بيانات حسابك للمتابعة."}

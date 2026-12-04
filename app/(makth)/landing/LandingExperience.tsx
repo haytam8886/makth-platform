@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import MakthScene from "./MakthScene";
 import { useScrollStory } from "./useScrollStory";
 import { wordAt } from "./story-motion";
+import MarketingContact from "@/src/ui/MarketingContact";
 
 type IconName =
   | "report"
@@ -347,13 +348,17 @@ export default function LandingExperience() {
                 وإغلاق البلاغ.
               </p>
               <div className="mkl-actions">
-                <a href="/" className="mkl-button">
-                  افتح التطبيق <Icon name="arrow" />
+                <a href="/account?mode=register" className="mkl-button">
+                  ابدأ تجربة 14 يومًا <Icon name="arrow" />
                 </a>
                 <a href="#maintenance-story" className="mkl-text-link">
                   اكتشف رحلة البلاغ <Icon name="arrow" />
                 </a>
               </div>
+              <p className="mkl-trial-note">
+                تبدأ التجربة بعد موافقة الإدارة وإعداد وسيلة الدفع. لا يتم الخصم
+                أثناء التجربة.
+              </p>
             </div>
             <div className="mkl-welcome-brand" aria-hidden="true">
               <img
@@ -485,8 +490,8 @@ export default function LandingExperience() {
                 ثلاث مدد للاشتراك. تُعرض الأسعار والباقات المتاحة داخل حساب
                 الشركة قبل إعداد الدفع.
               </p>
-              <Link href="/workspace" className="mkl-text-link">
-                افتح حساب الشركة <Icon name="arrow" />
+              <Link href="/account?mode=register" className="mkl-text-link">
+                أنشئ شركتك وجرّب 14 يومًا <Icon name="arrow" />
               </Link>
             </div>
             <div
@@ -564,6 +569,7 @@ export default function LandingExperience() {
             </div>
           </div>
         </section>
+        <MarketingContact />
       </main>
       <footer className="mkl-footer closing" aria-labelledby="close-title">
         <div className="mkl-close">

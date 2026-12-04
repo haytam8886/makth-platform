@@ -1,5 +1,13 @@
 "use client";
 export async function api(path: string, body?: unknown, method?: string) {
+  // The public design preview uses fixtures only. Server authorization is unchanged.
+  if (
+    typeof window !== "undefined" &&
+    window.location.pathname === "/admin-preview"
+  ) {
+    const { adminPreviewApi } = await import("./admin-preview-data");
+    return adminPreviewApi(path, body, method);
+  }
   const response = await fetch(path, {
     method: method || (body === undefined ? "GET" : "POST"),
     credentials: "same-origin",

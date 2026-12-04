@@ -1,15 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import AdminBilling from "@/src/ui/AdminBilling";
+import AdminDashboard from "@/src/ui/AdminDashboard";
+import CompanyAccount, { OwnerSupport } from "@/src/ui/CompanyAccount";
 import { api, date, statuses } from "@/src/ui/client";
 type Any = Record<string, any>;
-const Input = ({ label, ...props }: any) => (
-  <label className="mk-label">
-    {label}
-    <input className="mk-input" {...props} />
-  </label>
-);
 const Tag = ({ value }: { value: string }) => (
   <span
     className={
@@ -94,11 +89,13 @@ export default function Workspace() {
         </Link>
       </div>
     );
-  const title = isAdmin
-    ? "إدارة منصة مكث"
-    : tab === "billing"
+  if (isAdmin) return <AdminDashboard actor={actor} logout={logout} />;
+  const title =
+    tab === "billing"
       ? "الاشتراك والفواتير"
-      : "حساب الشركة";
+      : tab === "support"
+        ? "الاستعلامات والدعم"
+        : "حساب الشركة";
   return (
     <div className="mk mk-shell">
       <aside className="mk-sidebar">
@@ -107,34 +104,34 @@ export default function Workspace() {
           مكث
         </Link>
         <nav className="mk-side-nav" aria-label="حساب المنصة">
-          {isAdmin ? (
-            <button className="active" onClick={() => setTab("platform")}>
-              الشركات والباقات والتحصيل
-            </button>
-          ) : (
+          <button
+            className={tab === "overview" ? "active" : ""}
+            onClick={() => setTab("overview")}
+          >
+            حساب الشركة
+          </button>
+          {company && (
             <>
               <button
-                className={tab === "overview" ? "active" : ""}
-                onClick={() => setTab("overview")}
+                className={tab === "billing" ? "active" : ""}
+                onClick={() => setTab("billing")}
               >
-                حساب الشركة
+                الاشتراك والفواتير
               </button>
-              {company && (
-                <button
-                  className={tab === "billing" ? "active" : ""}
-                  onClick={() => setTab("billing")}
-                >
-                  الاشتراك والفواتير
-                </button>
-              )}
+              <button
+                className={tab === "support" ? "active" : ""}
+                onClick={() => setTab("support")}
+              >
+                الاستعلامات والدعم
+              </button>
             </>
           )}
           <Link href="/">تطبيق الصيانة المستقل ↗</Link>
         </nav>
         <div className="mk-side-bottom">
           <span>{actor.name}</span>
-          <span>{isAdmin ? "إدارة مكث" : "مالك حساب الشركة"}</span>
-          <button onClick={logout}>تسجيل الخروج ←</button>
+          <span>مالك الشركة</span>
+          <button onClick={logout}>تسجيل الخروج</button>
         </div>
       </aside>
       <main className="mk-main">
@@ -143,15 +140,10 @@ export default function Workspace() {
             <p>{company?.name || "منصة مكث"}</p>
             <h1>{title}</h1>
           </div>
-          <button onClick={logout} className="mk-textlink">
+          <button className="mk-textlink" onClick={logout}>
             خروج
           </button>
         </header>
-        <p className="mk-scope-note">
-          هذه المساحة لحسابات الشركات والاشتراكات. تطبيق الصيانة مستقل بواجهاته
-          ورموز دخوله الأصلية؛ الموافقة والدفع هنا لا يغيّران صلاحياته أو خطوات
-          العمل فيه.
-        </p>
         {error && (
           <div className="mk-message error" role="alert">
             {error}
@@ -162,77 +154,18 @@ export default function Workspace() {
             {message}
           </div>
         )}
-        {isAdmin ? (
-          <Platform run={run} busy={busy} />
-        ) : tab === "billing" && company ? (
+        {tab === "billing" && company ? (
           <Billing company={company} run={run} busy={busy} />
-        ) : !company ? (
-          <section className="mk-panel">
-            <h2>طلب حساب شركة</h2>
-            <p>
-              أرسل بيانات الشركة لمراجعة إدارة مكث. هذا الطلب يخص حساب المنصة
-              واشتراكها.
-            </p>
-            <form
-              className="mk-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                run(async () => {
-                  await api("/api/company", {
-                    name: f.get("name"),
-                    slug: f.get("slug"),
-                  });
-                  setMessage("وصل طلب الشركة إلى إدارة مكث.");
-                });
-              }}
-            >
-              <Input
-                label="اسم الشركة"
-                name="name"
-                required
-                minLength={2}
-                maxLength={120}
-              />
-              <Input
-                label="معرّف الشركة بالإنجليزية"
-                name="slug"
-                required
-                pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                minLength={3}
-                maxLength={48}
-                dir="ltr"
-                placeholder="my-company"
-              />
-              <button className="mk-button" disabled={busy}>
-                إرسال طلب الشركة
-              </button>
-            </form>
-          </section>
+        ) : tab === "support" && company ? (
+          <OwnerSupport run={run} busy={busy} />
         ) : (
-          <section className="mk-panel">
-            <div className="mk-panel-title">
-              <h2>{company.name}</h2>
-              <Tag value={company.status} />
-            </div>
-            <p>
-              {company.status === "pending"
-                ? "طلب حساب الشركة قيد مراجعة إدارة مكث."
-                : company.status === "rejected"
-                  ? "لم تتم الموافقة على الطلب. تواصل مع إدارة مكث للمتابعة."
-                  : company.status === "suspended"
-                    ? "حساب الشركة معلّق في منصة مكث. يمكنك مراجعة الاشتراك والفواتير."
-                    : "تمت الموافقة على حساب الشركة. راجع مدد الاشتراك والباقات المتاحة."}
-            </p>
-            <div className="mk-actions" style={{ marginTop: 20 }}>
-              <button className="mk-button" onClick={() => setTab("billing")}>
-                الاشتراك والفواتير
-              </button>
-              <Link className="mk-textlink" href="/">
-                فتح تطبيق الصيانة
-              </Link>
-            </div>
-          </section>
+          <CompanyAccount
+            company={company}
+            actor={actor}
+            run={run}
+            busy={busy}
+            openBilling={() => setTab("billing")}
+          />
         )}
       </main>
     </div>
@@ -422,252 +355,6 @@ function Billing({ company, run, busy }: any) {
           )}
         </div>
       </section>
-    </>
-  );
-}
-
-function Platform({ run, busy }: any) {
-  const [companies, setCompanies] = useState<any[]>([]),
-    [plans, setPlans] = useState<any[]>([]),
-    [error, setError] = useState(""),
-    [mfa, setMfa] = useState(false);
-  async function load() {
-    try {
-      const [c, p] = await Promise.all([
-        api("/api/platform/companies"),
-        api("/api/platform/plans"),
-      ]);
-      setCompanies(c.companies || []);
-      setPlans(p.plans || []);
-      setError("");
-    } catch (e: any) {
-      setError(e.message);
-      setMfa(e.code === "mfa_required");
-    }
-  }
-  useEffect(() => {
-    load();
-  }, []);
-  return (
-    <>
-      {error && (
-        <div className="mk-message error" role="alert">
-          {error}
-          {mfa && (
-            <p>
-              <Link className="mk-textlink" href="/account?mode=security">
-                إعداد التحقق بخطوتين
-              </Link>
-            </p>
-          )}
-        </div>
-      )}
-      <section className="mk-panel">
-        <div className="mk-panel-title">
-          <h2>مراجعة الشركات</h2>
-          <button className="mk-textlink" onClick={load}>
-            تحديث
-          </button>
-        </div>
-        <div className="mk-table-wrap">
-          <table className="mk-table">
-            <thead>
-              <tr>
-                <th>الشركة والمالك</th>
-                <th>الحالة</th>
-                <th>أيام التجربة</th>
-                <th>الإجراء</th>
-              </tr>
-            </thead>
-            <tbody>
-              {companies.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    {c.name}
-                    <br />
-                    <small>{c.owner_email}</small>
-                    {c.cancel_follow_up && (
-                      <p style={{ color: "#8c3630" }}>
-                        يلزم متابعة إيقاف الخصم لدى البوابة
-                      </p>
-                    )}
-                  </td>
-                  <td>
-                    <Tag value={c.status} />
-                  </td>
-                  <td>{c.trial_days}</td>
-                  <td>
-                    <form
-                      className="mk-actions"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const f = new FormData(e.currentTarget);
-                        run(async () => {
-                          await api("/api/platform/companies/" + c.id, {
-                            action: f.get("action"),
-                            trialDays: Number(f.get("trialDays")),
-                          });
-                          await load();
-                        });
-                      }}
-                    >
-                      <input
-                        aria-label={"أيام تجربة " + c.name}
-                        className="mk-input"
-                        style={{ width: 75 }}
-                        name="trialDays"
-                        type="number"
-                        min={0}
-                        max={90}
-                        defaultValue={c.trial_days}
-                      />
-                      <select
-                        className="mk-input"
-                        style={{ width: 120 }}
-                        name="action"
-                      >
-                        <option value="approve">موافقة على الشركة</option>
-                        {c.status === "pending" && (
-                          <option value="reject">رفض</option>
-                        )}
-                        <option value="suspend">تعليق</option>
-                      </select>
-                      <button className="mk-button secondary" disabled={busy}>
-                        حفظ
-                      </button>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <section className="mk-panel">
-        <h2>إصدار سعر جديد للباقة</h2>
-        <p>
-          لا تتغير الاشتراكات الحالية عند إنشاء إصدار سعر جديد. تفعيل الباقة
-          ينشئ منتجًا متكررًا في StreamPay ويتحقق من إعداده. حدود الباقة المسجلة
-          هنا لا تغيّر إعدادات تطبيق الصيانة الأصلي.
-        </p>
-        <form
-          className="mk-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            run(async () => {
-              await api("/api/platform/plans", {
-                planKey: f.get("planKey"),
-                name: f.get("name"),
-                months: Number(f.get("months")),
-                priceHalalas: Math.round(Number(f.get("price")) * 100),
-                limits: {
-                  hotels: Number(f.get("hotels")),
-                  rooms: Number(f.get("rooms")),
-                  users: Number(f.get("users")),
-                },
-                vatExempt: f.get("vatExempt") === "on",
-                enabled: f.get("enabled") === "on",
-              });
-              await load();
-            });
-          }}
-        >
-          <div className="mk-inline-form">
-            <Input
-              label="مفتاح الباقة بالإنجليزية"
-              name="planKey"
-              required
-              dir="ltr"
-              pattern="[a-z0-9_-]+"
-            />
-            <Input label="اسم الباقة" name="name" required />
-            <label className="mk-label">
-              مدة الاشتراك
-              <select className="mk-input" name="months">
-                {[3, 6, 12].map((n) => (
-                  <option key={n} value={n}>
-                    {n} أشهر
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Input
-              label="السعر بالريال"
-              name="price"
-              required
-              type="number"
-              min="1"
-              step="0.01"
-            />
-          </div>
-          <div className="mk-inline-form">
-            {[
-              ["hotels", "حد الفنادق"],
-              ["rooms", "حد الغرف"],
-              ["users", "حد المستخدمين"],
-            ].map(([name, label]) => (
-              <Input
-                key={name}
-                label={label}
-                name={name}
-                type="number"
-                min="1"
-                required
-              />
-            ))}
-          </div>
-          <label className="mk-check">
-            <input type="checkbox" name="vatExempt" />
-            السعر معفى من ضريبة القيمة المضافة لدى StreamPay
-          </label>
-          <label className="mk-check">
-            <input type="checkbox" name="enabled" />
-            تفعيل الإصدار وإتاحته للعملاء بعد التحقق من بوابة الدفع
-          </label>
-          <button className="mk-button" disabled={busy}>
-            حفظ إصدار الباقة
-          </button>
-        </form>
-      </section>
-      <section className="mk-panel">
-        <h2>إصدارات الباقات</h2>
-        <div className="mk-table-wrap">
-          <table className="mk-table">
-            <thead>
-              <tr>
-                <th>الباقة</th>
-                <th>الإصدار</th>
-                <th>المدة</th>
-                <th>السعر</th>
-                <th>الحالة</th>
-              </tr>
-            </thead>
-            <tbody>
-              {plans.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
-                  <td>{p.version}</td>
-                  <td>{p.months} أشهر</td>
-                  <td>
-                    {p.price_halalas == null
-                      ? "غير محدد"
-                      : (p.price_halalas / 100).toFixed(2) + " ر.س"}
-                  </td>
-                  <td>
-                    {p.enabled
-                      ? "متاحة"
-                      : p.provisioning_state === "draft"
-                        ? "مسودة"
-                        : "غير متاحة"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      {!error && <AdminBilling run={run} busy={busy} />}
     </>
   );
 }

@@ -42,6 +42,56 @@
   line-height: 1.95;
 }
 
+.mk .mkl .mkl-welcome-copy > .mkl-trial-note {
+  font-size: 12px;
+  line-height: 1.9;
+  margin-block: 20px 0;
+  max-width: 540px;
+}
+
+.mk .mkl .mkl-contact {
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  padding-block: 72px;
+  background: var(--mkl-paper);
+}
+.mk .mkl .mkl-contact-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(40px, 7vw, 100px);
+  align-items: start;
+}
+.mk .mkl .mkl-contact h2 {
+  font-family: "El Messiri", Cairo, sans-serif;
+  font-size: clamp(36px, 4vw, 54px);
+}
+.mk .mkl .mkl-contact p {
+  margin-block: 24px;
+  font-size: 16px;
+  color: var(--mkl-muted);
+  line-height: 1.9;
+}
+.mk .mkl .mkl-contact .mk-label {
+  font-size: 13px;
+}
+.mk .mkl .mkl-contact textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+.mk .mkl .mkl-contact .mkl-button {
+  justify-self: start;
+}
+@media (max-width: 700px) {
+  .mk .mkl .mkl-contact-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .mk .mkl .mkl-contact .mk-inline-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .mk .mkl .mkl-welcome .mkl-actions {
   gap: 28px;
 }
