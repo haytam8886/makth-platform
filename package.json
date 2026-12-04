@@ -11,6 +11,7 @@
     "migrate": "node scripts/migrate-makth.mjs",
     "bootstrap:admin": "node --import tsx scripts/bootstrap-admin.mjs",
     "test:staging": "node scripts/test-staging.mjs",
+    "test:operations": "node --import tsx scripts/verify-operational-http.mjs",
     "verify:app": "node scripts/verify-original-app.mjs"
   },
   "dependencies": {

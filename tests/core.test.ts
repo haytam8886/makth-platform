@@ -43,6 +43,38 @@ test("mutation guard rejects missing and cross-site origins including browser-nu
   );
 });
 
+test("origin guard supports Next internal URLs without trusting a forged public Host or forwarded Host", () => {
+  assert.doesNotThrow(() =>
+    assertSameOrigin(
+      new Request("http://localhost:3901/api/company", {
+        headers: { host: "127.0.0.1:3901", origin: "http://127.0.0.1:3901" },
+      }),
+    ),
+  );
+  assert.throws(() =>
+    assertSameOrigin(
+      new Request("https://makth.example/api/company", {
+        headers: {
+          host: "evil.example",
+          origin: "https://evil.example",
+          "x-forwarded-host": "evil.example",
+        },
+      }),
+    ),
+  );
+  assert.throws(() =>
+    assertSameOrigin(
+      new Request("http://localhost:3901/api/company", {
+        headers: {
+          host: "127.0.0.1:3901",
+          origin: "http://evil.example",
+          "x-forwarded-host": "evil.example",
+        },
+      }),
+    ),
+  );
+});
+
 test("preview cannot fall back to the production database, invalid company/trial data is rejected", () => {
   assert.throws(() =>
     databaseUrl({
@@ -160,6 +192,46 @@ test(
         }
         return snapshot;
       }
+      // Seed the original application's independent session in this disposable database only.
+      const originalUser = {
+        id: "original-user",
+        tenant_id: "unlinked-original-tenant",
+        name: "Original User",
+        active: true,
+        session_v: 1,
+        role: "tech",
+      };
+      await db.query(
+        "INSERT INTO tenants(tenant_id,id,data) VALUES($1,$1,$2)",
+        [
+          "unlinked-original-tenant",
+          JSON.stringify({
+            id: "unlinked-original-tenant",
+            tenant_id: "unlinked-original-tenant",
+            name: "Original App",
+            settings: { untouched: true },
+          }),
+        ],
+      );
+      await db.query("INSERT INTO users(tenant_id,id,data) VALUES($1,$2,$3)", [
+        "unlinked-original-tenant",
+        originalUser.id,
+        JSON.stringify(originalUser),
+      ]);
+      await db.query(
+        "INSERT INTO memberships(tenant_id,id,data) VALUES($1,$2,$3)",
+        [
+          "unlinked-original-tenant",
+          "original-membership",
+          JSON.stringify({
+            id: "original-membership",
+            tenant_id: "unlinked-original-tenant",
+            user_id: originalUser.id,
+            hotel_id: null,
+            role: "tech",
+          }),
+        ],
+      );
       const originalEmpty = await snapshotOriginal();
       for (const name of [
         "001_makth.sql",
@@ -169,6 +241,7 @@ test(
         "006_admin_workspace.sql",
         "007_initial_pricing.sql",
         "008_platform_settings.sql",
+        "009_operational_binding.sql",
       ])
         await db.exec(await readFile(`db/migrations/${name}`, "utf8"));
       await server.start();
@@ -487,47 +560,7 @@ test(
         },
       );
 
-      // Seed the original application's independent session in this disposable database only.
-      const originalUser = {
-        id: "original-user",
-        tenant_id: created.id,
-        name: "Original User",
-        active: true,
-        session_v: 1,
-        role: "tech",
-      };
-      await db.query(
-        "INSERT INTO tenants(tenant_id,id,data) VALUES($1,$1,$2)",
-        [
-          created.id,
-          JSON.stringify({
-            id: created.id,
-            tenant_id: created.id,
-            name: "Original App",
-            settings: { untouched: true },
-          }),
-        ],
-      );
-      await db.query("INSERT INTO users(tenant_id,id,data) VALUES($1,$2,$3)", [
-        created.id,
-        originalUser.id,
-        JSON.stringify(originalUser),
-      ]);
-      await db.query(
-        "INSERT INTO memberships(tenant_id,id,data) VALUES($1,$2,$3)",
-        [
-          created.id,
-          "original-membership",
-          JSON.stringify({
-            id: "original-membership",
-            tenant_id: created.id,
-            user_id: originalUser.id,
-            hotel_id: null,
-            role: "tech",
-          }),
-        ],
-      );
-      const originalBody = `${created.id}.${originalUser.id}.1.${Date.now() + 86_400_000}`;
+      const originalBody = `${originalUser.tenant_id}.${originalUser.id}.1.${Date.now() + 86_400_000}`;
       const originalToken =
         originalBody +
         "." +
@@ -995,16 +1028,16 @@ test(
         },
       );
       await t.test(
-        "Makth logout preserves the original cookie and all original data",
+        "platform logout clears the operating cookie and preserves unlinked legacy records",
         async () => {
           const logout = await call("/sign-out", {}, first.cookies);
           assert.equal(logout.status, 200, await logout.clone().text());
           assert.ok(
             logout.headers
               .getSetCookie()
-              .every((cookie) => !cookie.startsWith("sora_s=")),
+              .some((cookie) => cookie.startsWith("sora_s=;")),
           );
-          assert.equal(first.cookies.get("sora_s"), originalToken);
+          assert.equal(first.cookies.get("sora_s"), "");
           assert.equal(await context.getActor(first.request()), null);
           assert.equal(await context.getActor(originalRequest()), null);
           assert.deepEqual(await snapshotOriginal(), originalWithFixture);

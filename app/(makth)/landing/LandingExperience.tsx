@@ -331,7 +331,7 @@ export default function LandingExperience() {
             <Link href="/workspace" className="mkl-admin-link">
               دخول الإدارة <Icon name="shield" />
             </Link>
-            <a href="/" className="mkl-button mkl-button-small">
+            <a href="/workspace" className="mkl-button mkl-button-small">
               افتح التطبيق <Icon name="arrow" />
             </a>
           </nav>
@@ -588,7 +588,7 @@ export default function LandingExperience() {
                 <span>وتابع كل خطوة.</span>
               </h2>
             </div>
-            <a className="mkl-button mkl-button-light" href="/">
+            <a className="mkl-button mkl-button-light" href="/workspace">
               افتح التطبيق <Icon name="arrow" />
             </a>
           </div>

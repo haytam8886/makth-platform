@@ -8,10 +8,11 @@ import { ApiError } from "./http";
 import { companyInput, companyProfileInput, reviewInput } from "./validation";
 import { pageFilters } from "./admin";
 import { assertRegistrationOpen, getSettings } from "./settings";
+import {companyUsage} from '@/src/operations/company';
 
 export async function companyOverview(actor: Actor) {
   const [company] = actor.companyId
-    ? await query("SELECT * FROM mk_companies WHERE id=$1", [actor.companyId])
+    ? await query<any>("SELECT * FROM mk_companies WHERE id=$1", [actor.companyId])
     : [];
   const access = actor.companyId
     ? await getCompanyAccess(actor.companyId)
@@ -29,7 +30,7 @@ export async function companyOverview(actor: Actor) {
         : null,
       access: { allowed: access.allowed, reason: access.reason },
     };
-  return { actor, company: company || null, access };
+  return { actor, company: company || null, access,operations:actor.companyId?await companyUsage(actor.companyId):null };
 }
 
 export async function createCompany(

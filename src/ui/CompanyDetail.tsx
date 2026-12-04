@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { api } from "./client";
+import OperationsUsage from "./OperationsUsage";
 import {
   date,
   Empty,
@@ -55,6 +56,7 @@ export default function CompanyDetail({
         <div className="mka-tabs" role="group" aria-label="تفاصيل الشركة">
           {[
             ["profile", "بيانات الشركة"],
+            ["operations", "التشغيل والاستخدام"],
             ["subscriptions", "الاشتراكات"],
             ["finance", "الفواتير والمدفوعات"],
             ["inquiries", "الاستعلامات"],
@@ -69,6 +71,9 @@ export default function CompanyDetail({
             </button>
           ))}
         </div>
+        {tab === "operations" && (
+          <OperationsUsage embedded operations={data.operations} />
+        )}
         {tab === "profile" && (
           <>
             <Info
@@ -93,8 +98,8 @@ export default function CompanyDetail({
               ]}
             />
             <p className="mka-note">
-              الرابط يوجّه مالك الشركة إلى حسابه بعد تسجيل الدخول؛ لا يمنح صلاحية
-              أو يغيّر هوية المستخدم.
+              الرابط يفتح دخول الموظفين برمز PIN داخل الشركة فقط. يفتح المالك
+              التطبيق من حسابه بعد التحقق من الاشتراك.
             </p>
             <form
               className="mk-form mka-review"

@@ -34,6 +34,7 @@ try {
     "006_admin_workspace.sql",
     "007_initial_pricing.sql",
     "008_platform_settings.sql",
+    "009_operational_binding.sql",
   ]) {
     const sql = readFileSync("db/migrations/" + name, "utf8"),
       { checksum, compatible } = migrationHashes(sql);
@@ -62,6 +63,7 @@ try {
     }
   }
   await client.query("GRANT SELECT,INSERT,UPDATE ON mk_inquiries TO makth_app");
+  await client.query("GRANT SELECT,INSERT,UPDATE ON mk_company_operations TO makth_app");
   await client.query(
     "GRANT SELECT,INSERT,UPDATE ON mk_platform_settings,mk_integration_secrets TO makth_app",
   );

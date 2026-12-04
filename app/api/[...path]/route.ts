@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { read, tx, NOOP, putFile, getFile, StoreDown, storageMode, lookupTenant, listTenants, FILE_CAP_TENANT, FILE_CAP_ALL, FILE_WARN } from '@/src/platform/store';
-import { pgUrl, pgInfo, pgFileUsage } from '@/src/platform/pg';
+import { pgUrl, pgInfo, pgFileUsage,pgPassCodeScoped } from '@/src/platform/pg';
 import { COOKIE, COOKIE_MAX_AGE, sessionToken, sessionTenant, userFromSession, sha, randomToken, rid, safeEq } from '@/src/platform/auth';
 import { isTestUser } from '@/src/platform/guard';
 import { errCode } from '@/src/platform/errors';
@@ -18,6 +18,10 @@ import { exportCsv, exportXlsx } from '@/src/modules/maintenance/export';
 import { legacyBackup, legacyDeletePublic, legacyCheckPublic } from '@/src/modules/maintenance/legacy';
 import BUILD from '@/src/build.json'; // يُختم بالـ commit وقت النشر
 import { handleGuestIntegration } from '@/src/platform/guestBridge';
+import {COMPANY_COOKIE,companyScope,isSystemOperator} from '@/src/operations/scope';
+import {operationalError} from '@/src/operations/errors';
+import {revokeOperationalSession,protectOwnerOperator,companyStaffPath} from '@/src/operations/company';
+import {assertSameOrigin} from '@/src/saas/http';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -32,7 +36,7 @@ const prod = () => process.env.VERCEL_ENV === 'production';
 const appUrl = () => (process.env.APP_URL || 'http://localhost:3100').replace(/\/$/, '');
 // الدعوة: مرة وحدة (تنتهي بأول دخول ناجح). القفل يتصاعد: 5 غلط ← 15 د، 5 ثانية ← ساعة، 5 ثالثة ← الدعوة تنلغي وتحتاج دعوة جديدة
 
-const cookieOpts = { httpOnly: true, secure: !!process.env.VERCEL, sameSite: 'lax' as const, path: '/' };
+const cookieOpts = { httpOnly: true, secure: process.env.NODE_ENV==='production', sameSite: 'lax' as const, path: '/' };
 const withSession = (res: NextResponse, u: User | null) => { res.cookies.set(COOKIE, u ? sessionToken(u) : '', { ...cookieOpts, maxAge: u ? COOKIE_MAX_AGE : 0 }); return res; };
 async function body(req: NextRequest, max = 4_000_000) { const t = await req.text(); if (t.length > max) throw new ApiError('الطلب كبير', 413); try { return t ? JSON.parse(t) : {}; } catch { return {}; } }
 const g = globalThis as any; g.__ipHits ||= new Map<string, number[]>();
@@ -55,9 +59,8 @@ const clientIp = (req: NextRequest) => (req.headers.get('x-real-ip') || (req.hea
 // نلقى صاحب الرمز: بالبصمة (فهرس) أول، وبعدها النظام القديم (scrypt) للي ما دخلوا بعد التحويل، وننقله للبصمة بنفس رمزه
 async function findByPin(pin: string, only: string | null = null): Promise<User | null> {
   const h = pinHmac(pin);
-  let tenants: string[] = []; const hit = await lookupTenant('pin', h, init); if (hit) tenants = [hit];
-  if (only) { if (hit && hit !== only) return null; tenants = [only]; } // د18: الجهاز على دلو فندقه ← الفحص على مستخدمي هالفندق بس
-  if (!tenants.length) { tenants = await listTenants(); if (!tenants.length) { await read(init, null, ['users']); tenants = await listTenants(); } }
+  if(!only)return null;
+  const tenants=[only]; // PIN identity is scoped to the selected company, including duplicate PINs.
   for (const T of tenants) {
     const db = await read(init, T, ['users']); const m = matchPin(db, T, pin, h);
     if (m.length > 1) { console.warn('[pin] ambiguous match; admin should reissue'); return null; }
@@ -204,26 +207,30 @@ async function knownCapAlert(T: string, n: number) {
 
 async function handle(req: NextRequest, path: string[]) {
   const route = path.join('/'); const method = req.method;
+  if(!pgUrl())return err('قاعدة تشغيل مكث غير مهيأة',503);
   // Preview ما يلمس بيانات الإنتاج (لا القاعدة ولا Blob) إلا لو انضاف له فرع قاعدة منفصل
   if (process.env.VERCEL_ENV === 'preview' && !process.env.PREVIEW_DATABASE_URL) return err('نسخة المعاينة مفصولة عن بيانات التشغيل', 503);
   // CSRF: أي POST من المتصفح لازم يجي من نفس الموقع (تلقرام والـ cron ما يرسلون Origin)
   // أ1 جواب 9: مسار الجسر مستثنى — الحماية بالتوقيع. المرسل ما يرسل Origin ولا كوكيز.
-  if (method === 'POST' && !route.startsWith('integrations/')) { const o = req.headers.get('origin'); if (o) { let oh = ''; try { oh = new URL(o).host; } catch {} if (oh !== (req.headers.get('x-forwarded-host') || req.headers.get('host'))) return err('غير مسموح', 403); } }
+  if(method==='POST'&&!route.startsWith('integrations/')&&!['tg/webhook','cron'].includes(route))assertSameOrigin(req);
 
   /* ---------- عام (بدون جلسة) ---------- */
   // روابط الدعوة القديمة انتهت: الدخول صار بالرمز بس
   if (route === 'invite/check' && method === 'POST') return err('روابط الدعوة ما عادت تُستخدم. اكتب رمزك بس.', 410, 'err.inviteGone');
   if (route === 'login' && method === 'POST') {
+    const selectedCompany=companyScope(req.cookies.get(COMPANY_COOKIE)?.value);
+    if(!selectedCompany)return err('افتح رابط شركتك ثم أدخل رمزك الشخصي.',400,'COMPANY_SCOPE_REQUIRED');
+    await read(init,selectedCompany,['users']); // Approval, entitlement and binding are checked before PIN use.
     // الدخول بالرمز بس: أي تخمين ممكن يطابق رمز أي مستخدم. العدّ قبل التحقق بخطوة ذرّية بالقاعدة (جهاز + IP + عام)، ورسالة وحدة عامة، وما نقول إذا الرمز موجود
     const b = await body(req, 2000); const pin = String(b.pin || '');
     if (!pepperOk()) { try { pinHmac('0'); } catch {} return err(OFF, 503, 'err.loginOff'); } // ع3-3: fail closed (السجل يوضح السبب)
     const ip = clientIp(req); let dev = req.cookies.get(DEV)?.value || ''; const newDev = !/^[A-Za-z0-9_-]{20,40}$/.test(dev); if (newDev) dev = randomToken(18);
     // ح4-1 + م5-1: الثقة من القاعدة (بصمة توكن عشوائي من الخادم، مربوطة بمستخدم وبكوكي الجهاز)، وتنحجز ذرّيًا داخل خطوة العدّ لطلب واحد بس
-    const ttok = req.cookies.get(TRUST)?.value || ''; const th = trustTok(ttok);
+    const ttok = req.cookies.get(TRUST)?.value || ''; const previousHotel=hotelVerify(req.cookies.get(HOTEL)?.value||'',dev); const th = previousHotel===selectedCompany?trustTok(ttok):null;
     const keys = throttleKeys(ip, dev); const out = (r: NextResponse) => (newDev ? withDev(r, dev) : r);
     // د18 (ع11-1): رمز مؤقت (9 أرقام، نفس الشاشة) أو جهاز اعتمده المسؤول ← ما يمر على الدلو. وفندق الجهاز (لو معروف) ← دلو فندقه
-    const isCode = CODE_RE.test(pin); const appr = !isCode && !newDev ? await passApprGet(keys.dev) : null;
-    const h0 = req.cookies.get(HOTEL)?.value || ''; const hv = newDev ? null : hotelVerify(h0, dev); const hint = hv && (await listTenants()).includes(hv) ? hv : null; // د19 (م11-1): موقّع ومربوط بالجهاز، وإلا الدلو المشترك
+    const isCode = CODE_RE.test(pin); const pendingApproval = !isCode && !newDev ? await passApprGet(keys.dev) : null; const appr=pendingApproval?.tenant_id===selectedCompany?pendingApproval:null;
+    const hint=selectedCompany;
     const mode = isCode ? 'code' : appr ? 'appr' : 'pin';
     // د19 (قرار 49.6%): وضع الحماية: الجهاز غير الموثوق ما يفحص رمز إطلاقًا خلاله. يطلع له رقم جهازه ورسالة «اطلب من المسؤول» (اعتماد أو رمز مؤقت)
     const pm = mode === 'pin' ? await pmCheck(keys, th, hint) : null; const pms = pm && !pm.trusted ? pm.scope : undefined;
@@ -247,8 +254,8 @@ async function handle(req: NextRequest, path: string[]) {
     if (gate.global > LOGIN.GLOBAL_MAX) await new Promise((r) => setTimeout(r, LOGIN.GLOBAL_DELAY_MS)); // هجوم موزّع: نبطّئ شوي
     let u: User | null = null;
     try {
-      if (isCode) { const r = await passCode(codeHmac(pin)); if (r) { const d0 = await read(init, r.tenant_id, ['users']); u = d0.users.find((x) => x.id === r.user_id && x.tenant_id === r.tenant_id && x.active) || null; } }
-      else { u = PIN_RE.test(pin) ? await findByPin(pin, gate.bk && gate.bk.startsWith('gb:') ? gate.bk.slice(3) : null) : (burn(), null); }
+      if (isCode) { const r = await pgPassCodeScoped(codeHmac(pin),selectedCompany); if (r&&r.tenant_id===selectedCompany) { const d0 = await read(init, r.tenant_id, ['users']); u = d0.users.find((x) => x.id === r.user_id && x.tenant_id === r.tenant_id && x.active) || null; } }
+      else { u = PIN_RE.test(pin) ? await findByPin(pin,selectedCompany) : (burn(), null); }
       if (appr) { if (u && (u.id !== appr.user_id || u.tenant_id !== appr.tenant_id)) u = null; await passApprDone(appr.h, !!u); } // الجهاز المعتمد: رمز نفس المستخدم بس، 3 محاولات
     } catch (e) { if (e instanceof PepperError) { await loginOk(keys, gate, th, false, null).catch(() => {}); await pmRefund(pms).catch(() => {}); return out(err(OFF, 503, 'err.loginOff')); } throw e; }
     if (!u) {
@@ -273,8 +280,13 @@ async function handle(req: NextRequest, path: string[]) {
   if (route === 'logout' && method === 'POST') {
     // الخروج يلغي الجلسة فعلًا (session_v يزيد، فالكوكي القديمة ما تنفع حتى لو انسرقت)
     const ck = req.cookies.get(COOKIE)?.value; const tn = sessionTenant(ck);
-    if (tn) await tx(init, (db: DB) => { const u = userFromSession(db, ck); if (!u) return NOOP; const x = db.users.find((y) => y.id === u.id)!; x.session_v = (x.session_v || 1) + 1; }, tn, ['users']).catch(() => {});
-    return withSession(j({ ok: true }), null);
+    if(tn)await revokeOperationalSession(ck);
+    const signedOut=withSession(j({ ok: true }), null);
+    if((req.headers.get('cookie')||'').includes('makth.')){
+      const authResult=await (await import('@/src/saas/auth')).getAuth().api.signOut({headers:req.headers,asResponse:true});
+      for(const cookie of authResult.headers.getSetCookie())signedOut.headers.append('set-cookie',cookie);
+    }
+    return signedOut;
   }
 
   if (route === 'tg/webhook' && method === 'POST') {
@@ -331,18 +343,22 @@ async function handle(req: NextRequest, path: string[]) {
   /* ---------- بجلسة ---------- */
   const ck = req.cookies.get(COOKIE)?.value; const T0 = sessionTenant(ck);
   if (!T0) return withSession(err('سجّل دخولك', 401), null);
+  if(companyScope(req.cookies.get(COMPANY_COOKIE)?.value)!==T0)return err('افتح رابط شركتك الصحيح ثم سجل الدخول.',401,'COMPANY_SCOPE_REQUIRED');
   // قراءة موجّهة: الشاشة والملفات والإدارة تحتاج الكل، الباقي يكفيه المستخدم والصلاحية (الكتابة نفسها داخل tx)
   const needAll = route === 'state' || route === 'reports/export' || route.startsWith('files/') || route.startsWith('admin/') || route === 'tg/setup';
   const db0 = await read(init, T0, needAll ? undefined : ['users', 'memberships', 'tenant_modules']);
   const me0 = userFromSession(db0, ck);
   if (!me0) return withSession(err('سجّل دخولك', 401), null);
   const T = me0.tenant_id;
+  const expectedActor=T+':'+me0.id,requestActor=req.headers.get('x-makth-actor');
+  if((requestActor&&requestActor!==expectedActor)||(method==='POST'&&requestActor!==expectedActor))return err('تغير حساب الجلسة. حدّث الصفحة قبل المتابعة.',409,'ACTOR_CHANGED');
+  const context={companyId:T,userId:me0.id};
   if (!moduleOn(db0, T)) return err('غير متاح', 403);
   // فحص المواعيد الكسول (cron المجاني مرة باليوم): مرة بالدقيقة لكل tenant كحد أقصى، بعد الرد
   const hk = (g.__hkAt ||= {} as Record<string, number>);
   if (Date.now() - (hk[T] || 0) > 60000) { hk[T] = Date.now(); after(async () => { try { await tx(init, (db: DB) => { const a = ensureDefaults(db); const tn = db.tenants.find((x) => x.id === T) as any; const now = Date.now(); if (tn && now - (+tn.settings?.hk_at || 0) < 60000) return a ? undefined : NOOP; if (tn) tn.settings = { ...(tn.settings || {}), hk_at: now }; housekeeping(db); }, T); await deliver(init, T); } catch (e: any) { console.warn('[sla]', e?.message); } }); }
 
-  if (route === 'state' && method === 'GET') return j({ ...view(db0, me0), storage: storageMode(), telegram: { enabled: tgEnabled() && !isTestUser(me0), bot: tgUsername() }, canReset: devOnly() });
+  if (route === 'state' && method === 'GET') return j({ context,...view(db0, me0), storage: storageMode(), telegram: { enabled: tgEnabled() && !isTestUser(me0), bot: tgUsername() }, canReset: devOnly() });
 
   const fm = /^files\/(att_[a-z0-9]+)$/.exec(route);
   if (fm && method === 'GET') {
@@ -350,7 +366,7 @@ async function handle(req: NextRequest, path: string[]) {
     // الصلاحية: صاحب الرفع، أو له وصول للبلاغ المرتبط
     if (a.uploaded_by !== me0.id) { const v = view(db0, me0); const ok = v.tickets.some((t: any) => t.id === a.ref_id); if (!ok) return err('غير موجود', 404); }
     const f = await getFile(a.path, T, isTestUser(me0)); if (!f) return err('غير موجود', 404); // د19 (ن11-1)
-    return new NextResponse(f as any, { headers: { 'content-type': a.content_type, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
+    return new NextResponse(f as any, { headers: { 'content-type': a.content_type, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
   }
   if (method !== 'POST') return err('غير موجود', 404);
   const b = await body(req);
@@ -373,7 +389,7 @@ async function handle(req: NextRequest, path: string[]) {
     let res: any; const { doc } = await tx(init, (db: DB) => { const u = db.users.find((x) => x.id === me0.id && x.active)!; if (!u) throw new ApiError('سجّل دخولك', 401); const d = ensureDefaults(db); res = fn(db, u); return res === NOOP && !d ? NOOP : undefined; }, T);
     flush(T); const u = doc.users.find((x) => x.id === me0.id)!; return { doc, u, res };
   };
-  const full = (doc: DB, u: User, extra: any = {}) => j({ ...extra, ...view(doc, u), storage: storageMode(), telegram: { enabled: tgEnabled() && !isTestUser(u), bot: tgUsername() }, canReset: devOnly() });
+  const full = (doc: DB, u: User, extra: any = {}) => j({ context,...extra, ...view(doc, u), storage: storageMode(), telegram: { enabled: tgEnabled() && !isTestUser(u), bot: tgUsername() }, canReset: devOnly() });
 
   // م3-5: tick يمر على حد محفوظ بالقاعدة (tenants.settings.hk_at): مرة بالدقيقة لكل tenant مهما كثرت الطلبات أو الـ instances
   if (route === 'tick') { const { doc, u } = await run((db) => { const tn = db.tenants.find((x) => x.id === T) as any; if (!tn) return NOOP; const now = Date.now(); if (now - (+tn.settings?.hk_at || 0) < 60000) return NOOP; tn.settings = { ...(tn.settings || {}), hk_at: now }; housekeeping(db); }); return full(doc, u); }
@@ -409,6 +425,9 @@ async function handle(req: NextRequest, path: string[]) {
   // إعدادات الحساب والمستخدمين للمسؤول العام بس (نطاقه كل الفنادق). مسؤول الفندق يدير بلاغات فندقه بس، وما يقدر يرفع نفسه أو غيره
   const fullAdmin = hotelScope(db0, me0) === null;
   if (!fullAdmin && route !== 'admin/outbox') return err('للمسؤول العام فقط', 403);
+  const targetId=String(b.user_id||b.item?.id||'');
+  if(isSystemOperator(T,targetId)&&/^admin\/(users|pin|invite|device-approve|temp-code)$/.test(route))return err('حساب النظام محمي ولا يمكن استخدامه لدخول موظف.',403,'SYSTEM_ACCOUNT');
+  await protectOwnerOperator(T,me0.id,route,b);
   // ملفات v1 العامة: نسخ احتياطي خاص متحقق منه، وبعده حذف العام فقط (للمسؤول العام الحقيقي، مو حساب اختبار، وبعبارة تأكيد)
   if (route === 'admin/legacy-backup') { if (isTestUser(me0)) return err('حساب اختبار', 403); return j(await legacyBackup({ offset: b.offset, limit: b.limit })); }
   if (route === 'admin/legacy-check') { if (isTestUser(me0)) return err('حساب اختبار', 403); return j(await legacyCheckPublic({ offset: b.offset, limit: b.limit })); }
@@ -436,7 +455,7 @@ async function handle(req: NextRequest, path: string[]) {
   // «إصدار رمز» / «تغيير الرمز»: رمز جديد فريد، يظهر للمسؤول مرة وحدة. الرمز القديم يوقف وأجهزته تطلع. (admin/invite اسم قديم لنفس الشي)
   if (route === 'admin/pin' || route === 'admin/invite') {
     const target = db0.users.find((x) => x.id === b.user_id && x.tenant_id === T); if (!target || (isTestUser(me0) && !isTestUser(target))) return err('المستخدم غير موجود', 404);
-    const np = await uniquePin(db0, T, async (h) => (pgUrl() ? !!(await lookupTenant('pin', h)) : false));
+    const np = await uniquePin(db0, T, async () => false); // The database and PIN namespace are scoped to this company.
     const { doc, u } = await run((db) => {
       const t = db.users.find((x) => x.id === target.id)!; db.invites.forEach((i) => { if (i.user_id === t.id) i.revoked = true; }); // روابط الدعوة القديمة توقف
       if (db.users.some((x) => x.id !== t.id && x.pin_hmac === np.h)) throw new ApiError('صار تعارض، جرّب مرة ثانية', 409);
@@ -444,7 +463,7 @@ async function handle(req: NextRequest, path: string[]) {
       if (hasLang(String(b.lang || ''))) t.lang = b.lang;
     });
     await trustRevokeUser(T, target.id, null, 'pin_reissued'); // ح4-1: رمز جديد ← أجهزته الموثوقة تنلغي
-    const res = full(doc, u, { issued: { pin: np.pin, name: target.name, url: appUrl() } });
+    const res = full(doc, u, { issued: { pin: np.pin, name: target.name, url: new URL(await companyStaffPath(T),appUrl()).toString() } });
     return target.id === me0.id ? withSession(res, u) : res;
   }
   if (route === 'admin/users') {
@@ -531,6 +550,6 @@ async function handle(req: NextRequest, path: string[]) {
 const wrap = async (req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) => {
   const { path } = await ctx.params;
   try { return await handle(req, path); }
-  catch (e: any) { if (e instanceof ApiError) return err(e.message, e.status); if (/الصورة/.test(e?.message)) return err(e.message, 400); console.error('[api]', e?.message || e); return err('صار خطأ، جرّب مرة ثانية', 500); }
+  catch (e: any) { const blocked=operationalError(e);if(blocked)return err(blocked.message,blocked.status,blocked.code); if(e instanceof StoreDown)return err('قاعدة تشغيل الشركة غير متاحة. حاول لاحقًا.',503); if (e instanceof ApiError) return err(e.message, e.status); if (/الصورة/.test(e?.message)) return err(e.message, 400); console.error('[api] request failed',e?.name||'Error'); return err('صار خطأ، جرّب مرة ثانية', 500); }
 };
 export const GET = wrap; export const POST = wrap;

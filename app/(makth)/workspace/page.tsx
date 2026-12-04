@@ -164,6 +164,7 @@ export default function Workspace() {
           <CompanyAccount
             company={company}
             actor={actor}
+            operations={data.operations}
             run={run}
             busy={busy}
             openBilling={() => setTab("billing")}
@@ -251,8 +252,7 @@ function Billing({ company, run, busy }: any) {
         ) : (
           <p>
             بعد موافقة الإدارة وإتمام إعداد الدفع، تبدأ تجربة{" "}
-            {company.trial_days} يومًا بعد تأكيد StreamPay. إعداد الاشتراك هنا لا
-            يغيّر دخول تطبيق الصيانة أو طريقة عمله.
+            {company.trial_days} يومًا بعد تأكيد StreamPay. يتاح التشغيل خلال التجربة أو الفترة المسددة، وتتوقف خدماته عند انتهاء الصلاحية أو تعليق الشركة.
           </p>
         )}
       </section>

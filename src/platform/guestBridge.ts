@@ -5,6 +5,7 @@ import { createHmac, timingSafeEqual, createHash } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { tx, read, StoreDown } from '@/src/platform/store';
 import { pgUrl, pgIntegSeen, pgIntegHitsTake } from '@/src/platform/pg';
+import {operationalError} from '@/src/operations/errors';
 import { rid } from '@/src/platform/auth';
 import { isTestUser } from '@/src/platform/guard';
 import { tgSendMode } from '@/src/platform/tg';
@@ -318,6 +319,7 @@ export async function handleGuestIntegration(req: NextRequest, route: string, me
     if (knownOp === 'outbox.alert') return await outboxAlert({ body, key, kid, mode, t0 });
     return bridgeErr('invalid_body', 404);
   } catch (e: any) {
+    const blocked=operationalError(e);if(blocked)return bridgeErr(blocked.code,blocked.status);
     const code = e instanceof StoreDown ? 'storage_down' : /busy/i.test(String(e?.message || '')) ? 'busy' : 'store_failed';
     if (code === 'store_failed' || code === 'storage_down') console.error('[integ] error', String(e?.code || '-'), String(e?.name || typeof e)); // ن3: الكود والاسم بس، رسالة Postgres ممكن فيها مقاطع قيم
     const st = code === 'busy' ? 503 : code === 'storage_down' ? 503 : 500;
@@ -328,6 +330,7 @@ export async function handleGuestIntegration(req: NextRequest, route: string, me
 
 // ع2/ن1: ترجمة أخطاء إنشاء البلاغ لرموز العقد (مفصولة عشان تنختبر وحدها). null = خطأ غير متوقع يرجع store_failed فوق
 export function createErrCode(e: any): { code: string; status: number } | null {
+  const blocked=operationalError(e);if(blocked)return {code:blocked.code,status:blocked.status};
   if (e?.code === 'forbidden') return { code: 'forbidden', status: 403 };
   if (e?.code === 'location_not_found') return { code: 'location_not_found', status: 404 };
   if (e?.code === 'invalid_body') return { code: 'invalid_body', status: 422 };

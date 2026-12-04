@@ -43,7 +43,7 @@ test(
           [`owner_${id}`, "Isolated QA", `${id}@example.invalid`],
         );
         await client.query(
-          "INSERT INTO mk_companies(id,name,slug,owner_user_id) VALUES($1,$2,$3,$4)",
+          "INSERT INTO mk_companies(id,name,slug,owner_user_id,status) VALUES($1,$2,$3,$4,'approved')",
           [
             id,
             "Isolated QA",
@@ -54,6 +54,29 @@ test(
         await client.query(
           "INSERT INTO mk_memberships(user_id,company_id,legacy_user_id,role) VALUES($1,$2,$3,$4)",
           [`owner_${id}`, id, `u_${id}`, "owner"],
+        );
+        await client.query(
+          "INSERT INTO mk_company_operations(company_id,tenant_id,owner_legacy_user_id) VALUES($1,$1,$2)",
+          [id, `u_${id}`],
+        );
+        await client.query(
+          'INSERT INTO mk_plans(id,plan_key,version,name,months,price_halalas,limits) VALUES($1,$1,1,\'Rollback QA\',3,90000,\'{"hotels":2,"rooms":10,"users":5}\')',
+          ["plan_" + id],
+        );
+        await client.query(
+          "INSERT INTO mk_billing_orders(id,company_id,plan_id,state,trial_days,consent_version,consented_by,consented_at,valid_until) VALUES($1,$2,$3,'completed',14,'test',$4,now(),now()+interval '1 day')",
+          ["order_" + id, id, "plan_" + id, `owner_${id}`],
+        );
+        await client.query(
+          "INSERT INTO mk_subscriptions(id,company_id,plan_id,order_id,provider_subscription_id,provider_customer_id,provider_status,trial_end) VALUES($1,$2,$3,$4,$5,$6,'TRIALING',now()+interval '14 days')",
+          [
+            "sub_" + id,
+            id,
+            "plan_" + id,
+            "order_" + id,
+            "provider_sub_" + id,
+            "provider_customer_" + id,
+          ],
         );
       }
       await client.query("SAVEPOINT unique_owner");

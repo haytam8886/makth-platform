@@ -1,3 +1,5 @@
+import {CATS,DEFAULT_TIMING} from '@/src/operations/catalog';
+export {DEFAULT_TIMING} from '@/src/operations/catalog';
 import { list } from '@vercel/blob';
 import type { DB, MaintTicket, Priority, Timing } from './types';
 import { sha, rid } from '@/src/platform/auth';
@@ -8,13 +10,7 @@ import { backfillRoomTokens } from '@/src/platform';
 const T = 'sora';
 const HOTELS = [{ id: 'h1', name: 'مكث العليا (مثال)' }, { id: 'h2', name: 'مكث الكورنيش (مثال)' }];
 const LOCS: [string, string, string][] = [['p1', 'h1', 'اللوبي'], ['p2', 'h1', 'غرفة 101'], ['p3', 'h1', 'غرفة 102'], ['p4', 'h1', 'غرفة 201'], ['p5', 'h1', 'المطعم'], ['p6', 'h1', 'المسبح'], ['p7', 'h2', 'اللوبي'], ['p8', 'h2', 'جناح 301'], ['p9', 'h2', 'المواقف']];
-const CATS = [
-  { id: 'c1', name: 'سباكة', icon: '💧', tech_id: 'u_tech1', issues: { 'تسريب مويه': 'high', 'انسداد مغسلة': 'normal', 'سيفون خربان': 'normal', 'ما فيه مويه حارة': 'high' } },
-  { id: 'c2', name: 'كهرباء', icon: '⚡', tech_id: 'u_tech2', issues: { 'لمبة طافية': 'normal', 'فيش ما يشتغل': 'normal', 'انقطاع كهرباء': 'urgent', 'مفتاح خربان': 'normal' } },
-  { id: 'c3', name: 'تكييف', icon: '❄️', tech_id: 'u_tech2', issues: { 'المكيف ما يبرد': 'high', 'صوت عالي': 'normal', 'تسريب من المكيف': 'high', 'الريموت ما يشتغل': 'low' } },
-  { id: 'c4', name: 'أثاث وأبواب', icon: '🚪', tech_id: 'u_tech3', issues: { 'قفل الباب': 'urgent', 'كرسي مكسور': 'normal', 'دولاب': 'low', 'ستارة': 'low' } },
-  { id: 'c5', name: 'أجهزة', icon: '📺', tech_id: null, issues: { 'التلفزيون': 'normal', 'الثلاجة الصغيرة': 'normal', 'الغلاية': 'low', 'السيف': 'high' } },
-];
+
 export const DEMO_USERS: [string, string, any, string][] = [
   ['u_rep1', 'سارة (مثال)', 'reporter', 'مشرفة الاستقبال'], ['u_rep2', 'خالد (مثال)', 'reporter', 'مشرف الإشراف الداخلي'],
   ['u_tech1', 'أبو فهد (مثال)', 'tech', 'فني سباكة'], ['u_tech2', 'ماجد (مثال)', 'tech', 'فني كهرباء وتكييف'], ['u_tech3', 'سلمان (مثال)', 'tech', 'فني عام'],
@@ -26,11 +22,7 @@ export const QA_USERS: [string, string, any, string, string | null][] = [
 ];
 
 // القيم الافتراضية للأوقات (بالدقائق). تنحط في قاعدة البيانات أول مرة، وبعدها كل شي يقرأ من الإعدادات
-export const DEFAULT_TIMING: Timing = {
-  prio: { urgent: { respond_m: 15, fix_m: 120 }, high: { respond_m: 30, fix_m: 360 }, normal: { respond_m: 120, fix_m: 1440 }, low: { respond_m: 480, fix_m: 4320 } },
-  escalation: [{ when: 'respond', after_m: 0, to: 'admin' }, { when: 'fix', after_m: 0, to: 'tech' }, { when: 'fix', after_m: 120, to: 'admin' }],
-  remind_m: 1440, autoclose_m: 2880,
-};
+
 // ترحيل: لو الحساب ما عنده أوقات محفوظة نحط الافتراضي (مع مدة التذكير والإغلاق القديمة لو موجودة)
 // بذرة خريطة الأعطال (التصميم 2.4). لو التصنيف مو موجود أو معطّل، الصف ينحفظ inactive ويروح الاحتياطي وقت الطلب.
 export const GUEST_FAULT_SEED: { source_code: string; category_id: string; issue: string }[] = [

@@ -18,7 +18,16 @@ export function assertSameOrigin(request: Request): void {
   const origin = request.headers.get('origin');
   if (!origin || origin === 'null') throw new ApiError(403, 'invalid_origin', 'مصدر الطلب غير مسموح');
   let allowed: boolean;
-  try { allowed = new URL(origin).origin === new URL(request.url).origin; } catch { allowed = false; }
+  try {
+    const source=new URL(origin),target=new URL(request.url);
+    const internal=['localhost','127.0.0.1','[::1]'].includes(target.hostname);
+    // Next's standalone route adapter can normalize the internal URL to localhost.
+    // Use the received Host only in that case; never trust X-Forwarded-Host.
+    const host=internal?request.headers.get('host')||target.host:target.host;
+    const canonical=process.env.BETTER_AUTH_URL||process.env.APP_URL;
+    const trustedTLSProxy=internal&&canonical&&source.origin===new URL(canonical).origin;
+    allowed=source.host.toLowerCase()===host.toLowerCase()&&(source.protocol===target.protocol||Boolean(trustedTLSProxy));
+  } catch { allowed = false; }
   if (!allowed || ['cross-site', 'none'].includes(request.headers.get('sec-fetch-site') || ''))
     throw new ApiError(403, 'invalid_origin', 'مصدر الطلب غير مسموح');
 }

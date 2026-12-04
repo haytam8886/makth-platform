@@ -304,6 +304,19 @@ export async function adminPreviewApi(
       payments: filter(payments),
       events: filter(events),
       inquiries: filter(inquiries),
+      operations: {
+        linked: company.status === "approved",
+        usage: {
+          hotels: company.status === "approved" ? 2 : 0,
+          rooms: company.status === "approved" ? 40 : 0,
+          users: company.status === "approved" ? 4 : 0,
+        },
+        limits: null,
+        access: {
+          allowed: company.status === "approved",
+          reason: company.status,
+        },
+      },
     };
   }
   if (url.pathname === "/api/platform/customers")

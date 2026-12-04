@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t as tt, td as tdd, te as tee, dur as durr, dirOf, hasLang, LANGS, gtUrl, fmtNum, scriptOf, localeOf, SOURCE } from '@/src/platform/i18n';
+import {operationalStorageKey} from '@/src/operations/client-scope';
 
 type Any = any;
 // اللغة: كل نص الواجهة من مرجع اللغات المركزي (src/platform/i18n). اللغة الحالية تتحدد من حساب المستخدم (أو الجهاز قبل الدخول)، والاحتياط العربي
@@ -50,7 +51,9 @@ const CLOSE_R = ['انحل وما أكّد', 'انحل بطريقة ثانية']
 const CANCEL_R = ['مكرر', 'انرفع بالغلط'];
 const HOLD_R = ['ننتظر قطعة', 'الغرفة مشغولة', 'يحتاج فني خارجي'];
 
-const ls = { get: (k: string, d: Any = null) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set: (k: string, v: Any) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let OP_ACTOR:string|null=null;
+const pausedAccess=(e:Any)=>[401,402,403,428].includes(e.status)||e.code==='ACTOR_CHANGED';
+const ls = { get: (k: string, d: Any = null) => { try { const key=operationalStorageKey(OP_ACTOR,k);const v = key?localStorage.getItem(key):null; return v ? JSON.parse(v) : d; } catch { return d; } }, set: (k: string, v: Any) => { try { const key=operationalStorageKey(OP_ACTOR,k);if(key)localStorage.setItem(key, JSON.stringify(v)); } catch {} } };
 // منذ متى (السجل، الجرس، التفاصيل): Intl.RelativeTimeFormat بلغة المستخدم («قبل 3 ساعات» / «3 hours ago»)، وبأرقام لاتينية
 const RTF: Record<string, Intl.RelativeTimeFormat | null> = {};
 const rtf = () => { const loc = localeOf(LANG); if (!(loc in RTF)) { try { let f = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }); const ro = f.resolvedOptions(); if (ro.numberingSystem !== 'latn' || ro.locale.split('-')[0] !== loc.split('-')[0]) f = null as Any; RTF[loc] = f; } catch { RTF[loc] = null; } } return RTF[loc]; };
@@ -136,15 +139,18 @@ export default function Home() {
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(''), 2600); };
   const [q, setQ] = useState<QItem[]>([]); const [qs, setQs] = useState<Any>(null); // qs: { msg } أو { err, item }
   const sRef = useRef<Any>(null); sRef.current = S; const qRef = useRef<QItem[]>([]); const busyQ = useRef(false);
-  useEffect(() => { const x = ls.get(AQ, []); qRef.current = x; setQ(x); }, []);
+  useEffect(() => { const x = ls.get(AQ, []); qRef.current = x; setQ(x);setQs(null); }, [S?.context?.companyId,S?.me?.id]);
   const saveQ = (x: QItem[]) => { qRef.current = x; ls.set(AQ, x); setQ(x); };
 
   // الجلسة في كوكي httpOnly، فما فيه أي توكن في الواجهة
   const api = useCallback(async (path: string, body?: Any) => {
-    const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'same-origin' });
+    const requestActor=OP_ACTOR;
+    const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json',...(requestActor?{'x-makth-actor':requestActor}:{}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'same-origin' });
     const d = await r.json().catch(() => ({}));
-    if (r.status === 401 && path !== 'login') { setS(null); setPhase('out'); }
+    if ([401,402,403].includes(r.status) && path !== 'login'||d.code==='ACTOR_CHANGED') { OP_ACTOR=null;setS(null); setPhase('out');setToast(E(d.error,d.code,d.vars)); }
     if (!r.ok) throw Object.assign(new Error(E(d.error, d.code, d.vars)), { status: r.status, code: d.code, vars: d.vars });
+    if(requestActor&&OP_ACTOR!==requestActor)throw Object.assign(new Error('تغير حساب الجلسة. حدّث الصفحة.'),{status:409,code:'ACTOR_CHANGED'});
+    if(d.context?.companyId&&d.me?.id)OP_ACTOR=d.context.companyId+':'+d.me.id;
     return d;
   }, []);
   const refresh = useCallback(async () => { try { const d = await api('state'); setS(d); setPhase('in'); return d; } catch (e: Any) { setPhase((p) => (p === 'in' && !e.status ? p : 'out')); } }, [api]);
@@ -191,21 +197,25 @@ export default function Home() {
 
   // صندوق الصادر: البلاغ ما يضيع لو انقطع النت
   const flush = useCallback(async () => {
+    const actor=OP_ACTOR;if(!actor)return;
     const box = ls.get('sora_outbox', []); if (!box.length || phase !== 'in') return;
     const left: Any[] = [];
     for (const b of box) {
+      if(OP_ACTOR!==actor)return;
       try { const p = { ...b }; if (p._img) { p.photo_id = (await api('upload', { image: p._img, kind: 'report' })).id; delete p._img; } const d = await api('tickets', p); setS(d); say(T('outbox.sent', { no: d.ticket.no })); }
-      catch (e: Any) { if (!e.status) left.push(b); }
+      catch (e: Any) { if (!e.status||pausedAccess(e)) left.push(b); }
     }
-    ls.set('sora_outbox', left);
+    if(OP_ACTOR===actor)ls.set('sora_outbox', left);
   }, [api, phase]);
   useEffect(() => { if (online && phase === 'in') flush(); }, [online, phase, flush]);
-  const logout = async () => { try { await api('logout', {}); } catch {} setS(null); setPhase('out'); };
+  const logout = async () => { try { await api('logout', {}); } catch {} OP_ACTOR=null;setS(null); setPhase('out'); };
   // يشغّل الطابور واحد واحد: يرفع الصور أول، بعدين الإجراء برقم النسخة الأحدث
   const runQ = useCallback(async () => {
+    const actor=OP_ACTOR;if(!actor)return;
     if (busyQ.current) return; busyQ.current = true;
     try {
       while (qRef.current.length) {
+        if(OP_ACTOR!==actor)return;
         const it = qRef.current[0]; const n = it.imgs?.length || 0;
         try {
           for (const im of it.imgs || []) {
@@ -219,6 +229,7 @@ export default function Home() {
           const d = await api(`tickets/${it.tid}/action`, { action: it.action, version: t?.version, ...it.extra });
           saveQ(qRef.current.slice(1)); sRef.current = d; setS(d); // النسخة الأحدث للإجراء اللي بعده
         } catch (e: Any) {
+          if(pausedAccess(e)||OP_ACTOR!==actor)return; // Keep the owner's queued work for a valid session.
           if (!e.status) { setQs({ msg: T('q.offline') }); return; }
           saveQ(qRef.current.slice(1)); setQs({ err: e.message, item: it });
           try { setS(await api('state')); } catch {}
@@ -569,7 +580,7 @@ function Reports({ S, noTest, setNoTest }: Any) {
   const exportXls = async () => {
     setExp(T('wait'));
     try {
-      const r = await fetch('/api/reports/export', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ noTest }), credentials: 'same-origin', cache: 'no-store' });
+      const r = await fetch('/api/reports/export', { method: 'POST', headers: { 'content-type': 'application/json','x-makth-actor':OP_ACTOR||'' }, body: JSON.stringify({ noTest }), credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) { const x = await r.json().catch(() => ({})); throw new Error(E(x.error || '', x.code, x.vars) || T('r.expFail')); }
       const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a');
       a.href = url; a.download = `${T('r.expFile')}_${new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10)}.xlsx`; // تاريخ الرياض

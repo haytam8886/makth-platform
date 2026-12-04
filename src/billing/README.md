@@ -1,6 +1,6 @@
 # StreamPay integration contract
 
-**Scope:** this module records and reconciles the separate Makth administration/billing plane (`mk_*`). Its trial, paid-through and suspension decisions are Makth entitlements only. They are **not connected to the original application's PIN login, maintenance APIs, hotels, rooms, staff or local queues**. Expiry does not block that application. Better Auth accounts do not create original application users or bridge into its session. The original application remains at `/`, with a brand-name substitution only; landing and administration are separate. See [the application boundary](../../docs/APPLICATION_SCOPE.md).
+**Scope:** the owner approved server integration on 2026-12-04 while preserving the maintenance screens and workflow. Confirmed trial/paid periods and company approval now gate operational reads/writes, uploads, files, export and integrations. Database triggers enforce resource quotas. A verified owner provisions and enters the company's empty operational tenant through `POST /api/company/launch`; staff PINs are scoped to the selected company. Billing remains available after expiry or suspension. See [the application boundary](../../docs/APPLICATION_SCOPE.md) and [operational binding](../../docs/OPERATIONAL_BINDING.md).
 
 Implemented against the official API reference reviewed on 2026-12-03:
 
@@ -9,7 +9,7 @@ Implemented against the official API reference reviewed on 2026-12-03:
 - [Trials and saved cards](https://streampay.sa/en/help-center/articles/how-recurring-billing-and-saved-cards-work)
 - [Cancellation behavior](https://streampay.sa/en/help-center/articles/pausing-and-cancelling-subscriptions)
 
-No gateway or email account is configured by this implementation. Draft plans have no assumed prices, and cannot accept payment. Real sandbox acceptance and production activation remain prerequisites; mocked remote responses in tests do not establish that a merchant account is enabled for recurring payments.
+No gateway or email account is configured yet. Approved draft prices are SAR 900/1500/3000 for 3/6/12 months; limits remain unset until configured. Incomplete drafts cannot accept payment. Real sandbox acceptance and production activation remain prerequisites; mocked remote responses do not establish that a merchant account is enabled for recurring payments.
 
 ## Configuration
 
@@ -45,7 +45,7 @@ Makth entitlement uses database time-limited trial/paid periods and the company'
 
 `GET|POST /api/jobs/billing` requires `Authorization: Bearer CRON_SECRET`. It retries durable events/actions, reconciles subscriptions and known pending orders, queues reminders at 7/3/1 days, and sends notices through Resend idempotency keys. It does not issue charge requests. Worker leases, bounded exponential backoff, and review states preserve failures for operators. Audits are append-only for the runtime role.
 
-Owner cancellation first creates a durable cancellation action, then requests provider cancellation and verifies by GET. Paid Makth entitlement remains through the confirmed paid date; cancellation during trial preserves the original local trial end. Cancellation failures set `mk_companies.cancel_follow_up` and appear in the administration API. Administrative suspension uses the same durable action; it does not suspend the original application's operation.
+Owner cancellation first creates a durable cancellation action, then requests provider cancellation and verifies by GET. Paid Makth entitlement remains through the confirmed paid date; cancellation during trial preserves the original local trial end. Cancellation failures set `mk_companies.cancel_follow_up` and appear in the administration API. Administrative suspension blocks operational access immediately and uses the same durable action to stop the next provider renewal; a payment never lifts that suspension.
 
 An unconsumed hosted payment link can remain usable until its provider expiry; the public API reference reviewed here does not document a link-deactivation endpoint. When suspending a company with a pending checkout, review/deactivate that link in the merchant dashboard and confirm behavior in sandbox. Newly discovered subscriptions for suspended companies are immediately queued for cancellation and never grant Makth entitlement.
 

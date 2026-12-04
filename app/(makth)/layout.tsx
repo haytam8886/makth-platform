@@ -5,7 +5,7 @@ import { PlatformProvider } from "@/src/ui/PlatformContext";
 export const metadata: Metadata = {
   title: { default: "منصة مكث", template: "%s · مكث" },
   description:
-    "حسابات الشركات والاشتراكات وإدارة منصة مكث، بصورة مستقلة عن تطبيق الصيانة.",
+    "حسابات الشركات والاشتراكات وإدارة مكث، مرتبطة بتشغيل صيانة منشآتها.",
   icons: { icon: "/brand/makth-symbol.svg", apple: "/brand/makth-symbol.svg" },
 };
 export const viewport: Viewport = {

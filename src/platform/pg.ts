@@ -1,5 +1,6 @@
 import { Pool, type PoolClient } from 'pg';
 import { SCHEMA_SQL } from './schema.gen';
+import {operationalError} from '@/src/operations/errors';
 const SCHEMA_VERSION = (/VALUES \('version', '(\d+)'\)/.exec(SCHEMA_SQL) || [])[1];
 
 // طبقة Postgres (Neon). الاتصال من DATABASE_URL بس، وما ينكتب في أي مكان.
@@ -25,7 +26,7 @@ const mk = (url: string, max: number) => new Pool({ connectionString: url, max, 
 function pool(): Pool { return (g.__soraPool ||= mk(appConnUrl().url, +(process.env.PG_POOL_MAX || 3))); }
 // المخطط: في الإنتاج يتشغّل وقت البناء بسلسلة المالك. وقت التشغيل ما نلمس المخطط إلا محليًا (بدون دور التطبيق)
 async function ensureSchema() {
-  if (appConnUrl().asApp) return;
+  if (appConnUrl().asApp || isPreview() || process.env.VERCEL_ENV === 'production') return;
   if (!g.__soraSchema) g.__soraSchema = (async () => { const c = await pool().connect(); try {
     const have = await c.query("SELECT v FROM schema_meta WHERE k = 'version'").catch(() => null);
     if (have?.rows[0]?.v !== SCHEMA_VERSION) await c.query(SCHEMA_SQL); } finally { c.release(); } })().catch((e) => { g.__soraSchema = null; throw e; });
@@ -35,9 +36,11 @@ async function scoped<R>(tenant: string, fn: (c: PoolClient) => Promise<R>, lock
   await ensureSchema(); const c = await pool().connect();
   try {
     await c.query('BEGIN; SET LOCAL ROLE sora_app');
-    await c.query(lock ? "SELECT set_config('app.tenant_id', $1, true), pg_advisory_xact_lock(hashtext($1))" : "SELECT set_config('app.tenant_id', $1, true)", [tenant]);
+    await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenant]);
+    await c.query('SELECT mk_operational_policy($1)',[tenant]);
+    if(lock)await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[tenant]);
     const r = await fn(c); await c.query('COMMIT'); return r;
-  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+  } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw operationalError(e)||e; } finally { c.release(); }
 }
 // قراءة كل المجموعات بطلب واحد (رحلة وحدة للقاعدة بدل ١٤)
 export type Col = (typeof COLLECTIONS)[number];
@@ -77,8 +80,7 @@ export async function pgTx<T, R>(tenant: string, init: () => Promise<T>, fn: (do
   return scoped(tenant, async (c) => {
     let { doc, raw } = await load(c, cs);
     if (!doc.tenants.length) { // أول تشغيل: نبذر (ومعها ترحيل v1) ونكتب كل الصفوف
-      const fresh: any = await init(); for (const t of COLLECTIONS) fresh[t] = (fresh[t] || []).filter((x: any) => x.tenant_id === tenant);
-      await save(c, tenant, fresh, {}); ({ doc, raw } = await load(c, cs));
+      throw new Error('Operational tenant must be explicitly provisioned');
     }
     const result = await fn(doc);
     if ((result as any) !== NOOP) await save(c, tenant, doc, raw);
@@ -120,6 +122,7 @@ export const pgPassApprGet = (dev: string) => asApp<{ h: string; tenant_id: stri
 export const pgPassApprDone = (h: string, ok: boolean) => asApp<null>('SELECT app_pass_appr_done($1, $2) AS r', [h, ok]);
 export const pgPassIssue = (h: string, tenant: string, user: string, by: string) => asApp<boolean>('SELECT app_pass_issue($1, $2, $3, $4) AS r', [h, tenant, user, by]);
 export const pgPassCode = (h: string) => asApp<{ tenant_id: string; user_id: string } | null>('SELECT app_pass_code($1) AS r', [h]);
+export const pgPassCodeScoped = (h:string,tenant:string) => asApp<{tenant_id:string;user_id:string}|null>('SELECT mk_pass_code_scoped($1,$2) AS r',[h,tenant]);
 // د19: وضع الحماية (ما فيه تخمين رمز لجهاز غير موثوق) + سجل التنظيف
 export type PmCheck = { pm: boolean; trusted?: boolean; scope?: string; on?: boolean; blocked?: number; since?: string; h?: number; d?: number };
 export const pgPmCheck = (th: string | null, dh: string, hint: string | null, ip: string, hcap: number, dcap: number, quiet: number) => asApp<PmCheck>('SELECT app_pm_check($1, $2, $3, $4, $5, $6, $7) AS r', [th, dh, hint, ip, hcap, dcap, quiet]);

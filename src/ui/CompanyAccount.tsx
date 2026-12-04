@@ -13,6 +13,7 @@ import {
 } from "./admin-shared";
 import "./admin.css";
 import { usePlatform } from "./PlatformContext";
+import OperationsUsage from "./OperationsUsage";
 type Run = (fn: () => Promise<void>) => Promise<void>;
 export default function CompanyAccount({
   company,
@@ -20,12 +21,14 @@ export default function CompanyAccount({
   run,
   busy,
   openBilling,
+  operations,
 }: {
   company: Row | null;
   actor: Row;
   run: Run;
   busy: boolean;
   openBilling: () => void;
+  operations?: Row | null;
 }) {
   const { settings } = usePlatform();
   const trialDays = company?.trial_days ?? settings.defaultTrialDays;
@@ -144,6 +147,20 @@ export default function CompanyAccount({
               </p>
             )}
             <div className="mk-actions">
+              <button
+                className="mk-button"
+                disabled={busy || !operations?.access?.allowed}
+                onClick={() =>
+                  run(async () => {
+                    const result = await api("/api/company/launch", {});
+                    location.assign(result.url);
+                  })
+                }
+              >
+                {operations?.linked
+                  ? "فتح تطبيق الصيانة"
+                  : "تهيئة وفتح تطبيق الصيانة"}
+              </button>
               <button className="mk-button" onClick={openBilling}>
                 الاشتراك والتجربة والفواتير
               </button>
@@ -172,6 +189,7 @@ export default function CompanyAccount({
               </button>
             </form>
           </section>
+          <OperationsUsage operations={operations} />
         </>
       )}
     </>

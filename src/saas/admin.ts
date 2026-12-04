@@ -1,4 +1,5 @@
 import { query } from "./db";
+import {companyUsage} from '@/src/operations/company';
 import { ApiError } from "./http";
 import { getSettings, publicConfiguration } from "./settings";
 
@@ -85,7 +86,7 @@ export async function companyDetails(companyId: string) {
         [companyId],
       ),
     ]);
-  return { company, subscriptions, invoices, payments, events, inquiries };
+  return { company, subscriptions, invoices, payments, events, inquiries,operations:await companyUsage(companyId) };
 }
 
 export function reportPeriod(
