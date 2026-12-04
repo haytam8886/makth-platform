@@ -1,12 +1,16 @@
 // Keep the lazy scene boundary explicit so unused engine exports can be removed.
 export {
   ACESFilmicToneMapping,
+  Color,
   CylinderGeometry,
   DirectionalLight,
+  DynamicDrawUsage,
   ExtrudeGeometry,
   Group,
   HemisphereLight,
+  InstancedMesh,
   MathUtils,
+  Matrix4,
   Mesh,
   MeshPhysicalMaterial,
   OrthographicCamera,

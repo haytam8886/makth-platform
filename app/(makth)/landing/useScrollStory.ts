@@ -4,52 +4,68 @@ import { useEffect, useRef, useState } from "react";
 
 export type StoryStage = 0 | 1 | 2 | 3;
 
-/** A native scroll position is the playhead. No timer or wheel interception. */
-export function useScrollStory() {
+/** Native scrolling remains in control; a short settling motion removes wheel judder. */
+export function useScrollStory(reducedMotion = false) {
   const storyRef = useRef<HTMLDivElement>(null);
   const visualRef = useRef<HTMLDivElement>(null);
+  const currentRef = useRef(0);
   const [progress, setProgress] = useState(0);
   const stage = Math.round(progress) as StoryStage;
 
   useEffect(() => {
-    const story = storyRef.current;
-    const visual = visualRef.current;
+    const story = storyRef.current,
+      visual = visualRef.current;
     if (!story || !visual) return;
-    let frame = 0;
-    let alive = true;
-
+    let frame = 0,
+      previousTime = 0,
+      target = currentRef.current,
+      alive = true;
+    const tick = (time: number) => {
+      if (!alive) return;
+      const dt = previousTime
+        ? Math.min(0.05, (time - previousTime) / 1000)
+        : 1 / 60;
+      previousTime = time;
+      let next = reducedMotion
+        ? target
+        : currentRef.current +
+          (target - currentRef.current) * (1 - Math.exp(-18 * dt));
+      if (Math.abs(target - next) < 0.0002) next = target;
+      currentRef.current = next;
+      setProgress(next);
+      if (next !== target) frame = requestAnimationFrame(tick);
+      else {
+        frame = 0;
+        previousTime = 0;
+      }
+    };
     const measure = () => {
-      frame = 0;
       if (!alive) return;
       const bounds = story.getBoundingClientRect();
       const distance = Math.max(
         1,
         bounds.height - visual.getBoundingClientRect().height,
       );
-      const next = Math.min(3, Math.max(0, (-bounds.top / distance) * 3));
-      setProgress((previous) => (previous === next ? previous : next));
+      target = Math.min(3, Math.max(0, (-bounds.top / distance) * 3));
+      if (!frame) frame = requestAnimationFrame(tick);
     };
-    const schedule = () => {
-      if (alive && !frame) frame = window.requestAnimationFrame(measure);
-    };
-
-    const resize = new ResizeObserver(schedule);
+    const resize = new ResizeObserver(measure);
     resize.observe(story);
     resize.observe(visual);
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    window.addEventListener("pageshow", schedule);
-    void document.fonts.ready.then(schedule);
-    schedule();
+    window.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    window.addEventListener("pageshow", measure);
+    void document.fonts.ready.then(measure);
+    measure();
     return () => {
       alive = false;
-      window.cancelAnimationFrame(frame);
+      cancelAnimationFrame(frame);
       resize.disconnect();
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("pageshow", schedule);
+      window.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("pageshow", measure);
     };
-  }, []);
+  }, [reducedMotion]);
 
   return { storyRef, visualRef, progress, stage };
 }

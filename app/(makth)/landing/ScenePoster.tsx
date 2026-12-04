@@ -2,14 +2,20 @@
 
 import {
   Children,
+  memo,
   cloneElement,
   isValidElement,
   useId,
   type ReactElement,
   type ReactNode,
 } from "react";
+import { transitionAt } from "./story-motion";
 
-type ScenePosterProps = { stage: 0 | 1 | 2 | 3; progress?: number };
+type ScenePosterProps = {
+  stage: 0 | 1 | 2 | 3;
+  progress?: number;
+  frozen?: boolean;
+};
 
 function smoothstep(from: number, to: number, value: number) {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
@@ -47,18 +53,22 @@ function Fragments({
 }
 
 /** The immediate fallback uses the same scale, perspective and materials in every step. */
-export default function ScenePoster({
-  stage,
-  progress = stage,
-}: ScenePosterProps) {
+function ScenePoster({ stage, progress = stage }: ScenePosterProps) {
   const id = useId().replace(/:/g, "");
   const green = `url(#${id}-green)`;
   const brass = `url(#${id}-brass)`;
   const p = Math.min(3, Math.max(0, progress));
-  const approved = smoothstep(2.86, 3, p);
+  const approved = smoothstep(2.65, 2.9, p);
+  const handoff = transitionAt(p);
+  const solid = Math.max(handoff.outgoing, handoff.incoming);
   const split = Math.sin((p - Math.floor(p)) * Math.PI) ** 2;
   const ancillaryPose = (index: number) => ({
-    opacity: 1 - smoothstep(0.14, 0.49, Math.abs(p - index)),
+    opacity:
+      index === handoff.from
+        ? handoff.outgoing
+        : index === handoff.to
+          ? handoff.incoming
+          : 0,
     transform: `translate(${(p - index) * -12} 0)`,
   });
 
@@ -86,8 +96,8 @@ export default function ScenePoster({
       <path d="m92 432 370-50 165 86-366 53Z" fill="#faf8f0" />
 
       {/* A thin portrait work order remains fixed on the left throughout the journey. */}
-      <g transform="matrix(.94 .15 0 1 174 139)">
-        <Fragments amount={split}>
+      <g transform="matrix(.94 .15 0 1 174 139)" opacity={solid}>
+        <Fragments amount={split * 0.3}>
           <rect x="8" y="4" width="184" height="258" rx="14" fill="#d5d9ca" />
           <rect width="184" height="258" rx="14" fill="#fffdf5" />
           <path
@@ -255,6 +265,60 @@ export default function ScenePoster({
           <ellipse cx="491" cy="302" rx="36" ry="11" fill="#295841" />
         </Fragments>
       </g>
+
+      <g opacity={handoff.particles}>
+        {Array.from({ length: 200 }, (_, index) => {
+          const point = (station: number) => {
+            const u = (index * 0.61803398875) % 1,
+              v = (index * 0.41421356237) % 1;
+            if (index < 110) return [174 + u * 173, 139 + u * 28 + v * 258];
+            if (station === 0) return [432 + u * 116, 182 + u * 18 + v * 224];
+            if (station === 1) return [427 + u * 141, 211 + u * 22 + v * 206];
+            if (station === 2) return [408 + u * 175, 267 + u * 28 + v * 139];
+            if (index % 3 === 0)
+              return [
+                493 + Math.cos(u * Math.PI * 2) * 56,
+                400 + Math.sin(u * Math.PI * 2) * 20,
+              ];
+            if (index % 3 === 1) return [481 + u * 24, 312 + v * 78];
+            return [455 + u * 72, 250 + v * 52];
+          };
+          const a = point(handoff.from),
+            b = point(handoff.to),
+            t = handoff.morph;
+          const arc = Math.sin(t * Math.PI),
+            angle = index * 2.399963 + t * 3;
+          return (
+            <circle
+              key={index}
+              cx={a[0] * (1 - t) + b[0] * t + Math.cos(angle) * arc * 23}
+              cy={
+                a[1] * (1 - t) +
+                b[1] * t -
+                arc * 34 +
+                Math.sin(angle) * arc * 15
+              }
+              r={1.1 + (index % 4) * 0.3}
+              fill={
+                index % 9 === 0
+                  ? "#b48b59"
+                  : index % 3 === 0
+                    ? "#275843"
+                    : "#91b09c"
+              }
+            />
+          );
+        })}
+      </g>
     </svg>
   );
 }
+
+export default memo(
+  ScenePoster,
+  (previous, next) =>
+    Boolean(previous.frozen && next.frozen) ||
+    (previous.stage === next.stage &&
+      previous.progress === next.progress &&
+      previous.frozen === next.frozen),
+);

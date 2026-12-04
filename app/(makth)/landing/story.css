@@ -104,6 +104,11 @@
   will-change: opacity, transform;
 }
 
+.mk .mkl .mkl-story-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
 .mk .mkl .mkl-story-panel h2 {
   margin: 0 0 24px;
   font-family: "El Messiri", Cairo, sans-serif;

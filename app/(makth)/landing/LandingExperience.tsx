@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import MakthScene from "./MakthScene";
 import { useScrollStory } from "./useScrollStory";
+import { wordAt } from "./story-motion";
 
 type IconName =
   | "report"
@@ -152,8 +153,44 @@ const faqs = [
   ],
 ];
 
+function StoryWords({
+  text,
+  progress,
+  station,
+  body = false,
+}: {
+  text: string;
+  progress: number;
+  station: number;
+  body?: boolean;
+}) {
+  const words = text.split(/\s+/);
+  return words.map((word, index) => {
+    const motion = wordAt(progress, station, index, words.length, body);
+    return (
+      <Fragment key={index}>
+        <span
+          className="mkl-story-word"
+          style={{
+            opacity: motion.opacity,
+            transform: `translateY(${motion.y}px)`,
+            filter:
+              motion.opacity > 0 && motion.opacity < 1
+                ? `blur(${motion.blur}px)`
+                : "none",
+          }}
+        >
+          {word}
+        </span>
+        {index < words.length - 1 ? " " : null}
+      </Fragment>
+    );
+  });
+}
+
 function MaintenanceStory({ reducedMotion }: { reducedMotion: boolean }) {
-  const { storyRef, visualRef, progress, stage } = useScrollStory();
+  const { storyRef, visualRef, progress, stage } =
+    useScrollStory(reducedMotion);
   return (
     <div
       ref={storyRef}
@@ -184,21 +221,27 @@ function MaintenanceStory({ reducedMotion }: { reducedMotion: boolean }) {
           </div>
           <div className="mkl-story-caption" aria-live="polite">
             {stages.map((item, index) => {
-              const distance = progress - index;
-              // Keep an explanation legible even when the playhead stops between steps.
-              const opacity = Number(stage === index);
               return (
                 <div
                   key={item.title}
                   className="mkl-story-panel"
                   aria-hidden={stage !== index}
-                  style={{
-                    opacity,
-                    transform: `translateY(${reducedMotion ? 0 : distance * -12}px)`,
-                  }}
                 >
-                  <h2>{item.title}</h2>
-                  <p>{item.description}</p>
+                  <h2>
+                    <StoryWords
+                      text={item.title}
+                      progress={reducedMotion ? stage : progress}
+                      station={index}
+                    />
+                  </h2>
+                  <p>
+                    <StoryWords
+                      text={item.description}
+                      progress={reducedMotion ? stage : progress}
+                      station={index}
+                      body
+                    />
+                  </p>
                 </div>
               );
             })}

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type * as THREE from "three";
 import ScenePoster from "./ScenePoster";
+import { createParticleFlow, sampleShape } from "./particle-flow";
+import { transitionAt } from "./story-motion";
 
 type SceneProps = { stage: 0 | 1 | 2 | 3; progress: number };
 
@@ -63,6 +65,7 @@ export default function MakthScene({ stage, progress }: SceneProps) {
         const geometries = new Set<THREE.BufferGeometry>();
         const materials = new Set<THREE.Material>();
         let key: THREE.DirectionalLight | undefined;
+        let particleFlow: ReturnType<typeof createParticleFlow> | undefined;
         let contextLost: ((event: Event) => void) | undefined;
         let contextRestored: (() => void) | undefined;
         let contextAvailable = true;
@@ -93,6 +96,7 @@ export default function MakthScene({ stage, progress }: SceneProps) {
               contextRestored,
             );
           key?.shadow.dispose();
+          particleFlow?.dispose();
           geometries.forEach((g) => g.dispose());
           materials.forEach((m) => m.dispose());
           renderer.renderLists.dispose();
@@ -326,6 +330,34 @@ export default function MakthScene({ stage, progress }: SceneProps) {
         box(1.2, 2.08, 0.14, 0.06, green, door, 0, 1.05, 0.06);
         box(0.46, 0.19, 0.03, 0.014, copper, door, 0, 1.65, 0.15);
         box(0.3, 0.055, 0.06, 0.022, copper, door, 0.31, 0.92, 0.16);
+        const alert = cylinder(
+          0.17,
+          0.17,
+          0.035,
+          copper,
+          door,
+          -0.29,
+          1.16,
+          0.18,
+        );
+        alert.rotation.x = Math.PI / 2;
+        stroke(
+          [
+            [-0.29, 1.23, 0.21],
+            [-0.29, 1.14, 0.21],
+          ],
+          0.018,
+          greenInk,
+          door,
+        );
+        mesh(
+          new T.SphereGeometry(0.02, 12, 8),
+          greenInk,
+          door,
+          -0.29,
+          1.08,
+          0.21,
+        );
         const bell = new T.Group();
         bell.position.set(-0.3, surface, 0.84);
         bell.scale.setScalar(0.63);
@@ -377,6 +409,25 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           0,
           surface + 0.29,
           0.09,
+        );
+        stroke(
+          [
+            [-1.09, surface + 1.08, 0.18],
+            [-0.77, surface + 1.08, 0.18],
+          ],
+          0.035,
+          copper,
+          badgeCard,
+        );
+        stroke(
+          [
+            [-0.89, surface + 1.2, 0.18],
+            [-0.75, surface + 1.08, 0.18],
+            [-0.89, surface + 0.96, 0.18],
+          ],
+          0.035,
+          copper,
+          badgeCard,
         );
 
         const photoCamera = prop();
@@ -436,6 +487,28 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           surface + 0.94,
           0.245,
         );
+        const wrench = new T.Group();
+        wrench.position.set(-0.96, surface + 0.72, 0.1);
+        wrench.rotation.z = -0.2;
+        photoCamera.add(wrench);
+        box(0.105, 0.7, 0.1, 0.045, copper, wrench);
+        const jaw = mesh(
+          new T.TorusGeometry(0.16, 0.055, 10, 22, Math.PI * 1.45),
+          copper,
+          wrench,
+          0,
+          0.45,
+          0,
+        );
+        jaw.rotation.z = Math.PI * 0.78;
+        mesh(
+          new T.TorusGeometry(0.09, 0.04, 10, 22),
+          copper,
+          wrench,
+          0,
+          -0.39,
+          0,
+        );
 
         const review = prop();
         box(
@@ -464,12 +537,30 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           0.95,
           0,
         );
+        stroke(
+          [
+            [-0.12, 0.84, 0.295],
+            [-0.025, 0.74, 0.31],
+            [0.135, 0.91, 0.295],
+          ],
+          0.028,
+          white,
+          stamp,
+        );
 
         // Fade independent copies: shared page/platform materials never change opacity.
-        const fadeMaterials = (group: THREE.Group) => {
+        const fadeMaterials = (
+          group: THREE.Group,
+          excluded: THREE.Object3D[] = [],
+        ) => {
           const copies = new Map<THREE.Material, THREE.Material>();
           group.traverse((object) => {
             if (!(object instanceof T.Mesh)) return;
+            let parent = object.parent;
+            while (parent && parent !== group) {
+              if (excluded.includes(parent)) return;
+              parent = parent.parent;
+            }
             const clone = (original: THREE.Material) => {
               let copy = copies.get(original);
               if (!copy) {
@@ -486,7 +577,8 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           });
           return [...copies.values()];
         };
-        const stageMaterials = stageProps.map(fadeMaterials);
+        const stageMaterials = stageProps.map((group) => fadeMaterials(group));
+        const receiptMaterials = fadeMaterials(receipt, [photos, approval]);
         const photoMaterials = fadeMaterials(photos);
         const sealMaterials = fadeMaterials(approval);
         const fade = (
@@ -498,6 +590,9 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           owned.forEach((mat) => {
             mat.opacity = alpha;
             mat.depthWrite = alpha > 0.995;
+          });
+          group.traverse((object) => {
+            if (object instanceof T.Mesh) object.castShadow = alpha > 0.55;
           });
         };
 
@@ -557,6 +652,25 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           });
         };
 
+        // Capture each complete stage once. The same colored particles flow
+        // between these real surfaces, then resolve into the next solid model.
+        receipt.position.set(-1.05, 0.705, 0.48);
+        receipt.rotation.set(0, 0.27, 0);
+        stageProps.forEach((group, index) => {
+          group.position.set(1.27, index === 2 ? -0.02 : 0, -0.07);
+          group.rotation.set(0, 0.27, 0);
+        });
+        stamp.position.set(0, surface + 0.24, 0.12);
+        const particleCount = window.matchMedia("(max-width: 700px)").matches
+          ? 1100
+          : 1600;
+        const shapes = stageProps.map((group, index) => {
+          photos.visible = index >= 2;
+          approval.visible = index === 3;
+          return sampleShape(T, [receipt, group], particleCount, index + 17);
+        });
+        particleFlow = createParticleFlow(T, root, shapes);
+
         scene.add(new T.HemisphereLight("#fffaf0", "#b8c7bc", 2.4));
         key = new T.DirectionalLight("#fff8e9", 3.1);
         key.position.set(-3, 8, 6);
@@ -598,26 +712,30 @@ export default function MakthScene({ stage, progress }: SceneProps) {
             T.MathUtils.smootherstep(p, start, end);
           const phase = p - Math.floor(p);
           const split = Math.sin(phase * Math.PI) ** 2;
-          receipt.position.set(-1.05, 0.705 + split * 0.18, 0.48);
+          const handoff = transitionAt(p);
+          const solid = Math.max(handoff.outgoing, handoff.incoming);
+          receipt.position.set(-1.05, 0.705 + split * 0.04, 0.48);
           receipt.rotation.set(0, 0.27 + 0.025 * Math.sin(p * Math.PI), 0);
           receipt.scale.setScalar(1);
-          separate(receiptParts, split, -1);
+          separate(receiptParts, split * 0.3, -1);
+          fade(receipt, receiptMaterials, solid);
           baseTrim.position.y = -0.55 - split * 0.04;
           baseTop.position.y = -0.47 + split * 0.06;
           stageProps.forEach((group, index) => {
             const distance = p - index;
             const alpha =
-              1 - T.MathUtils.smoothstep(Math.abs(distance), 0.14, 0.49);
-            const exploded = T.MathUtils.smoothstep(
-              Math.abs(distance),
-              0.025,
-              0.68,
-            );
+              index === handoff.from
+                ? handoff.outgoing
+                : index === handoff.to
+                  ? handoff.incoming
+                  : 0;
+            const exploded =
+              T.MathUtils.smoothstep(Math.abs(distance), 0.025, 0.35) * 0.3;
             separate(propParts[index], exploded, index);
             group.position.set(
-              1.27 + distance * 0.55,
-              (index === 2 ? -0.02 : 0) + Math.abs(distance) * 0.18,
-              -0.07 + distance * 0.45,
+              1.27 + distance * 0.1,
+              index === 2 ? -0.02 : 0,
+              -0.07,
             );
             group.rotation.set(0, 0.27 - distance * 0.1, 0);
             group.scale.setScalar(1);
@@ -631,8 +749,9 @@ export default function MakthScene({ stage, progress }: SceneProps) {
             0.12,
           );
           stamp.rotation.set(0, 0, 0);
-          fade(photos, photoMaterials, ease(1.65, 2));
-          fade(approval, sealMaterials, ease(2.86, 3));
+          fade(photos, photoMaterials, ease(1.65, 2) * solid);
+          fade(approval, sealMaterials, ease(2.65, 2.9) * solid);
+          particleFlow?.update(p);
 
           // One composition beside the copy, with a fixed camera throughout.
           root.position.set(0, 0, 0);
@@ -642,6 +761,7 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           camera.lookAt(0, 0.32, 0);
           element.dataset.renderedProgress = p.toFixed(4);
           element.dataset.separation = split.toFixed(4);
+          element.dataset.particles = handoff.particles.toFixed(4);
         };
         const frame = () => {
           raf = 0;
@@ -673,8 +793,9 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           }
         };
         const wake = () => {
-          if (raf) cancelAnimationFrame(raf);
-          raf = 0;
+          // A pending draw reads the latest playhead; replacing it on every
+          // smoothed scroll frame could starve rendering until scrolling stops.
+          if (raf) return;
 
           if (
             !disposed &&
@@ -773,7 +894,7 @@ export default function MakthScene({ stage, progress }: SceneProps) {
           pointerEvents: "none",
         }}
       >
-        <ScenePoster stage={stage} progress={scrub} />
+        <ScenePoster stage={stage} progress={scrub} frozen={ready} />
       </div>
       <div
         ref={canvasHost}
