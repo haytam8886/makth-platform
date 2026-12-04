@@ -1,62 +1,33 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-type StoryStage = 0 | 1 | 2 | 3;
+export type StoryStage = 0 | 1 | 2 | 3;
 
-function readingLine(viewport: number, visualHeight: number, mobile: boolean) {
-  if (!mobile) return viewport * 0.5;
-  // Leave the explanation in the reading area below the pinned scene.
-  return Math.min(
-    viewport - 64,
-    visualHeight + Math.max(48, (viewport - visualHeight) * 0.42),
-  );
-}
-
-export function useScrollStory(
-  setStage: Dispatch<SetStateAction<StoryStage>>,
-  reducedMotion: boolean,
-) {
+/** A native scroll position is the playhead. No timer or wheel interception. */
+export function useScrollStory(reducedMotion: boolean) {
   const storyRef = useRef<HTMLDivElement>(null);
   const visualRef = useRef<HTMLDivElement>(null);
-  const [enhanced, setEnhanced] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const stage = Math.round(progress) as StoryStage;
 
   useEffect(() => {
     const story = storyRef.current;
     const visual = visualRef.current;
     if (!story || !visual) return;
-    setEnhanced(true);
     let frame = 0;
     let alive = true;
 
     const measure = () => {
       frame = 0;
       if (!alive) return;
-      const mobile =
-        window.matchMedia("(max-width: 700px)").matches &&
-        getComputedStyle(visual).position === "sticky";
-      const line = readingLine(
-        window.innerHeight,
-        visual.getBoundingClientRect().height,
-        mobile,
-      );
       const bounds = story.getBoundingClientRect();
-      // The manual experience further down the page keeps control outside this story.
-      if (bounds.top > line || bounds.bottom < line) return;
-      const copies = story.querySelectorAll<HTMLElement>(".mkl-scroll-copy");
-      let active: StoryStage = 0;
-      copies.forEach((copy, index) => {
-        if (copy.getBoundingClientRect().top <= line && index < 4)
-          active = index as StoryStage;
-      });
-      setStage((previous) => (previous === active ? previous : active));
+      const distance = Math.max(
+        1,
+        bounds.height - visual.getBoundingClientRect().height,
+      );
+      const next = Math.min(3, Math.max(0, (-bounds.top / distance) * 3));
+      setProgress((previous) => (previous === next ? previous : next));
     };
     const schedule = () => {
       if (alive && !frame) frame = window.requestAnimationFrame(measure);
@@ -78,36 +49,25 @@ export function useScrollStory(
       window.removeEventListener("resize", schedule);
       window.removeEventListener("pageshow", schedule);
     };
-  }, [setStage]);
+  }, []);
 
   const jumpToStage = useCallback(
-    (stage: StoryStage) => {
-      const copy = storyRef.current?.querySelector<HTMLElement>(
-        `#mkl-story-step-${stage} .mkl-scroll-copy`,
-      );
+    (target: StoryStage) => {
+      const story = storyRef.current;
       const visual = visualRef.current;
-      if (!copy || !visual) {
-        setStage(stage);
-        return;
-      }
-      const mobile =
-        window.matchMedia("(max-width: 700px)").matches &&
-        getComputedStyle(visual).position === "sticky";
-      const line = readingLine(
-        window.innerHeight,
-        visual.getBoundingClientRect().height,
-        mobile,
+      if (!story || !visual) return;
+      const bounds = story.getBoundingClientRect();
+      const distance = Math.max(
+        1,
+        bounds.height - visual.getBoundingClientRect().height,
       );
       window.scrollTo({
-        top: Math.max(
-          0,
-          window.scrollY + copy.getBoundingClientRect().top - line + 12,
-        ),
+        top: scrollY + bounds.top + (distance * target) / 3,
         behavior: reducedMotion ? "auto" : "smooth",
       });
     },
-    [reducedMotion, setStage],
+    [reducedMotion],
   );
 
-  return { storyRef, visualRef, jumpToStage, enhanced };
+  return { storyRef, visualRef, progress, stage, jumpToStage };
 }

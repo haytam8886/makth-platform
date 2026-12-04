@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type * as THREE from "three";
 
-type SceneProps = { stage: 0 | 1 | 2 | 3; paused: boolean };
+type SceneProps = { stage: 0 | 1 | 2 | 3; progress: number };
 
 /** An immediate, local poster also serves browsers without WebGL2. */
 function ScenePoster({ stage }: Pick<SceneProps, "stage">) {
@@ -14,141 +14,89 @@ function ScenePoster({ stage }: Pick<SceneProps, "stage">) {
       aria-hidden="true"
       style={{ display: "block", width: "100%", height: "100%" }}
     >
-      <defs>
-        <linearGradient
-          id="mk3d-ivory"
-          x1="202"
-          y1="220"
-          x2="570"
-          y2="492"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop stopColor="#fffdf5" />
-          <stop offset="1" stopColor="#d8d5c7" />
-        </linearGradient>
-        <linearGradient
-          id="mk3d-green"
-          x1="270"
-          y1="180"
-          x2="522"
-          y2="425"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop stopColor="#477967" />
-          <stop offset="1" stopColor="#173e35" />
-        </linearGradient>
-        <linearGradient
-          id="mk3d-copper"
-          x1="420"
-          y1="150"
-          x2="495"
-          y2="310"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop stopColor="#e5c199" />
-          <stop offset=".5" stopColor="#b48354" />
-          <stop offset="1" stopColor="#865a35" />
-        </linearGradient>
-        <radialGradient id="mk3d-shadow">
-          <stop stopColor="#183e35" stopOpacity=".22" />
-          <stop offset="1" stopColor="#183e35" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="366" cy="498" rx="300" ry="92" fill="url(#mk3d-shadow)" />
-      <path
-        d="M89 385Q84 373 103 365L344 268Q361 261 379 269L619 365Q637 374 627 386V412Q627 422 610 430L381 524Q361 532 342 524L108 432Q89 424 89 411Z"
-        fill="#c4c5b6"
-      />
-      <path
-        d="m108 360 235-96q18-7 36 0l232 94q32 13 0 26l-232 95q-18 7-36 0l-235-94q-32-13 0-25Z"
-        fill="url(#mk3d-ivory)"
-      />
-      <path
-        d="m168 344 0-171q0-27 24-38l52-23q27-12 27 17v178l-20 10V143q0-8-9-4l-43 20q-8 4-8 13v162Z"
-        fill="#e5e0d0"
-      />
-      <path d="m197 329 0-154q0-10 8-14l35-16q8-4 8 6v158Z" fill="#234f42" />
-      <path d="m213 183 21-10v17l-21 10Z" fill="#bb936b" />
-      <path d="m230 253 12-6v6l-12 6Z" fill="#d6b083" />
-      <path
-        d="m282 255 115-45q12-5 25 0l118 46v106q0 10-11 15l-108 45q-12 5-24 0l-115-45Z"
-        fill="url(#mk3d-green)"
-      />
-      <path
-        d="m281 255 116-47q13-5 25 0l114 46q15 6 0 13l-115 47q-13 5-26 0l-114-46q-14-6 0-13Z"
-        fill="#e9e7dc"
-      />
-      <path
-        d="m302 257 99-39q9-4 17 0l39 16q7 3 0 7l-97 39q-8 3-15 0l-43-17q-7-3 0-6Z"
-        fill="#f9f8ef"
-      />
-      <path d="m423 339 101-41v13l-101 42Z" fill="#102b25" />
-      <circle cx="489" cy="281" r="7" fill="#b8d6bb" />
-      <path
-        d="m371 376 105-44 107 44q11 5 0 10l-106 45q-10 4-20 0l-87-35q-21-9 1-20Z"
-        fill="#d8d4c4"
-      />
-      <path
-        d="m367 367 105-44 108 44q11 5 0 10l-105 45q-10 4-20 0l-87-35q-21-9-1-20Z"
-        fill="#fffdf4"
-      />
-      <path d="m407 365 56-23 17 7-56 24Z" fill="#467b60" />
-      <path
-        d="m426 384 55-23m-38 31 42-18"
-        stroke="#d1d4c5"
-        strokeWidth="5"
+      <ellipse cx="360" cy="483" rx="215" ry="22" fill="#234b3914" />
+      <g
+        stroke="#245441"
+        strokeWidth="10"
+        strokeLinejoin="round"
         strokeLinecap="round"
-      />
-      <g transform={`translate(0 ${stage === 3 ? 30 : 0})`}>
-        <ellipse cx="478" cy="244" rx="44" ry="18" fill="#855a37" />
-        <path
-          d="M434 232v13c0 10 20 18 44 18s44-8 44-18v-13Z"
-          fill="url(#mk3d-copper)"
-        />
-        <ellipse cx="478" cy="231" rx="44" ry="18" fill="#d6b086" />
-        <path d="M467 180v50c0 8 22 8 22 0v-50Z" fill="url(#mk3d-copper)" />
-        <path
-          d="M444 168c0-24 68-24 68 0v15c0 25-68 25-68 0Z"
-          fill="url(#mk3d-green)"
-        />
-        <ellipse cx="478" cy="168" rx="34" ry="14" fill="#4e7d68" />
-      </g>
-      <ellipse cx="226" cy="400" rx="41" ry="17" fill="#96704b" />
-      <path d="M189 393c0-52 74-52 74 0Z" fill="url(#mk3d-copper)" />
-      <ellipse cx="226" cy="362" rx="9" ry="5" fill="#d9b58b" />
-      <path
-        d="M226 360v-10"
-        stroke="#b98e60"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      {stage === 3 && (
-        <g>
-          <circle cx="574" cy="265" r="35" fill="#397454" />
-          <path
-            d="m557 265 12 12 23-26"
-            stroke="#fffdf2"
-            strokeWidth="8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+      >
+        {stage === 0 && (
+          <>
+            <path d="M178 455V229a77 77 0 0 1 154 0v226Z" fill="#416e57" />
+            <path d="M277 329h29" stroke="#ddb687" />
+          </>
+        )}
+        <g
+          transform={
+            stage === 0
+              ? "translate(85 22) rotate(8 355 320)"
+              : stage === 2
+                ? "translate(-72 8) rotate(-8 355 320)"
+                : "rotate(-5 355 320)"
+          }
+        >
+          <rect
+            x="238"
+            y="167"
+            width="240"
+            height="305"
+            rx="22"
+            fill="#fffaf0"
           />
+          <path d="M273 233h102m-102 44h152m-152 40h124" stroke="#aab8a7" />
         </g>
-      )}
+        {stage === 1 && (
+          <g>
+            <rect
+              x="383"
+              y="281"
+              width="151"
+              height="165"
+              rx="19"
+              fill="#d8e5d5"
+            />
+            <circle cx="458" cy="335" r="22" fill="#48765c" />
+            <path d="M415 410q43-92 86 0Z" fill="#48765c" />
+          </g>
+        )}
+        {stage === 2 && (
+          <g>
+            <rect
+              x="330"
+              y="308"
+              width="176"
+              height="112"
+              rx="19"
+              fill="#45725b"
+            />
+            <path d="m362 307 14-23h51l15 23" fill="#bd945e" />
+            <circle cx="422" cy="364" r="30" fill="#eef0df" />
+          </g>
+        )}
+        {stage === 3 && (
+          <g>
+            <circle cx="423" cy="380" r="57" fill="#417151" />
+            <path d="m397 378 18 18 34-38" stroke="#fffaf0" />
+          </g>
+        )}
+      </g>
     </svg>
   );
 }
 
-export default function MakthScene({ stage, paused }: SceneProps) {
+export default function MakthScene({ stage, progress }: SceneProps) {
+  const scrub = Math.min(3, Math.max(0, progress));
   const host = useRef<HTMLDivElement>(null);
   const canvasHost = useRef<HTMLDivElement>(null);
-  const values = useRef({ stage, paused });
+  const values = useRef({ progress: scrub });
   const controls = useRef<{ wake: () => void } | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    values.current = { stage, paused };
+    values.current = { progress: scrub };
     controls.current?.wake();
-  }, [stage, paused]);
+  }, [scrub]);
 
   useEffect(() => {
     const element = host.current;
@@ -355,18 +303,8 @@ export default function MakthScene({ stage, paused }: SceneProps) {
         }
 
         // The studio pedestal has a narrow green reveal and soft rounded edges.
-        const plinthBase = box(
-          5.65,
-          0.22,
-          4.25,
-          0.18,
-          greenInk,
-          root,
-          0,
-          -0.65,
-          0,
-        );
-        const plinthTop = box(5.65, 0.21, 4.25, 0.18, ivory, root, 0, -0.51, 0);
+        box(5.65, 0.22, 4.25, 0.18, greenInk, root, 0, -0.65, 0);
+        box(5.65, 0.21, 4.25, 0.18, ivory, root, 0, -0.51, 0);
         const shadowMaterial = new T.ShadowMaterial({ opacity: 0.16 });
         materials.add(shadowMaterial);
         const shadow = mesh(
@@ -415,19 +353,6 @@ export default function MakthScene({ stage, paused }: SceneProps) {
         box(0.32, 0.055, 0.07, 0.02, copper, door, 0.38, 0.92, 0.2);
         box(0.05, 0.17, 0.06, 0.02, copper, door, 0.27, 0.87, 0.2);
 
-        // A rounded desktop printer turns the request into a tangible paper card.
-        const printer = new T.Group();
-        printer.position.set(0.62, 0.28, -0.15);
-        root.add(printer);
-        box(2.48, 1.38, 1.7, 0.19, green, printer);
-        box(2.5, 0.23, 1.73, 0.12, ivory, printer, 0, 0.71, 0);
-        box(1.62, 0.04, 0.79, 0.015, paper, printer, -0.2, 0.85, -0.04);
-        box(1.9, 0.12, 0.035, 0.045, black, printer, 0, -0.07, 0.86);
-        box(1.92, 0.055, 0.08, 0.025, copperDark, printer, 0, -0.17, 0.9);
-        cylinder(0.07, 0.07, 0.025, greenLight, printer, 0.88, 0.85, 0.36);
-        box(0.2, 0.045, 0.06, 0.02, copper, printer, 0.87, 0.84, 0.07);
-        box(0.54, 0.11, 0.03, 0.035, greenLight, printer, -0.6, 0.34, 0.86);
-
         const receipt = new T.Group();
         receipt.position.set(0.62, 0.1, 1.12);
         root.add(receipt);
@@ -459,7 +384,7 @@ export default function MakthScene({ stage, paused }: SceneProps) {
         );
         receiptSeal.scale.setScalar(0.001);
 
-        // The approval stamp lands on the paper only when the visitor chooses review.
+        // The scroll timeline lowers the stamp onto the work order, then lifts it.
         const stamp = new T.Group();
         stamp.position.set(0.9, 2.1, 1.08);
         root.add(stamp);
@@ -555,76 +480,133 @@ export default function MakthScene({ stage, paused }: SceneProps) {
         rim.position.set(-4, 2, -5);
         scene.add(rim);
 
-        let previous = 0;
-        let elapsed = 0;
-        let progress: number = values.current.stage;
-        let lastStage = values.current.stage;
-        let stageAge = 0;
-        let wide = 0;
+        // A technician badge receives the same work order that the camera documents.
+        const badgeCard = new T.Group();
+        root.add(badgeCard);
+        box(1.4, 1.67, 0.14, 0.09, green, badgeCard);
+        box(0.5, 0.13, 0.18, 0.04, copper, badgeCard, 0, 0.83, 0);
+        mesh(
+          new T.SphereGeometry(0.2, 24, 16),
+          ivory,
+          badgeCard,
+          0,
+          0.22,
+          0.09,
+        );
+        box(0.7, 0.27, 0.13, 0.1, ivory, badgeCard, 0, -0.12, 0.09);
+        box(0.74, 0.05, 0.06, 0.02, greenLight, badgeCard, 0, -0.5, 0.11);
+        const photoCamera = new T.Group();
+        root.add(photoCamera);
+        box(1.7, 1.02, 0.58, 0.12, green, photoCamera);
+        box(0.65, 0.19, 0.42, 0.06, greenInk, photoCamera, -0.18, 0.56, 0);
+        const lens = cylinder(
+          0.35,
+          0.38,
+          0.17,
+          copper,
+          photoCamera,
+          0,
+          0,
+          0.34,
+        );
+        lens.rotation.x = Math.PI / 2;
+        const glass = cylinder(
+          0.26,
+          0.26,
+          0.08,
+          black,
+          photoCamera,
+          0,
+          0,
+          0.45,
+        );
+        glass.rotation.x = Math.PI / 2;
+        box(0.23, 0.13, 0.08, 0.02, ivory, photoCamera, 0.55, 0.27, 0.29);
+
+        let portrait = false;
         const size = () => {
           const w = Math.max(1, element.clientWidth),
             h = Math.max(1, element.clientHeight);
           const aspect = w / h,
-            height = Math.max(5.9, 6.85 / aspect);
-          wide = T.MathUtils.clamp((aspect - 1.55) / 1.25, 0, 1);
-          plinthBase.scale.x = plinthTop.scale.x = 1 + wide;
-          door.position.x = -1.65 - wide * 2.5;
-          bell.position.x = -1.7 - wide * 1.05;
-          printer.position.x = receipt.position.x = 0.62 - wide * 0.4;
-          tool.position.x = 2.15 + wide * 1.8;
-          approval.position.x = 2.1 + wide * 2.4;
+            height = Math.max(5.5, 6.65 / aspect);
+          portrait = aspect < 1;
+          // Fit the complete scene at phone width and leave the lower viewport for copy.
+          const lift = portrait ? height * 0.14 : 0;
           camera.left = (-height * aspect) / 2;
           camera.right = (height * aspect) / 2;
-          camera.top = height / 2;
-          camera.bottom = -height / 2;
+          camera.top = height / 2 - lift;
+          camera.bottom = -height / 2 - lift;
           camera.updateProjectionMatrix();
           renderer.setSize(w, h, false);
         };
-        const pose = (time: number, instant: boolean, dt: number) => {
-          const target = values.current.stage;
-          if (target !== lastStage) {
-            lastStage = target;
-            stageAge = 0;
-          }
-          if (instant) stageAge = 2;
-          else stageAge += dt;
-          progress = instant
-            ? target
-            : T.MathUtils.lerp(progress, target, 1 - Math.exp(-dt * 8));
-          const approved = T.MathUtils.smoothstep(progress, 2, 3);
-          const dispatch = T.MathUtils.smoothstep(progress, 0, 1);
-          const working = target === 2 ? 1 : 0;
-          receipt.position.z = 1.01 + dispatch * 0.18;
-          const press = T.MathUtils.smoothstep(stageAge, 0, 0.52);
-          const release = T.MathUtils.smoothstep(stageAge, 0.72, 1.32);
-          stamp.position.y =
-            target === 3
-              ? instant
-                ? 1.55
-                : T.MathUtils.lerp(2, 0.16, press) + release * 1.39
-              : 2 + (instant ? 0 : Math.sin(time * 1.45) * 0.045);
-          stamp.position.x = T.MathUtils.lerp(
-            1.35 + wide * 1.4,
-            receipt.position.x + 0.26,
-            approved,
+        const pose = () => {
+          const p = values.current.progress;
+          const ease = (start: number, end: number) =>
+            T.MathUtils.smootherstep(p, start, end);
+          const weight = (station: number) =>
+            1 - T.MathUtils.smoothstep(Math.abs(p - station), 0.08, 0.92);
+          const place = (
+            object: THREE.Group,
+            station: number,
+            x: number,
+            y: number,
+            z: number,
+            scale: number,
+          ) => {
+            const w = weight(station);
+            object.visible = w > 0.001;
+            object.scale.setScalar(Math.max(0.001, w) * scale);
+            object.position.set(x + (p - station) * 1.6, y + (1 - w) * 0.55, z);
+            object.rotation.y = (station - p) * 0.65;
+          };
+          place(door, 0, -1.06, -0.39, -0.45, 1.18);
+          place(bell, 0, -0.75, -0.38, 1.05, 0.82);
+          place(badgeCard, 1, 1.15, 0.68, 0.12, 1.36);
+          place(photoCamera, 2, 1.05, 0.57, 0.38, 1.38);
+          place(tool, 2, -1.16, 0.85, -0.6, 0.95);
+          tool.rotation.z = -0.55 + 0.55 * weight(2);
+
+          const closed = ease(2.05, 2.78);
+          receipt.position.set(
+            0.75 - 1.65 * ease(0, 1) + closed * 0.65,
+            0.69 - 0.95 * closed,
+            0.52,
           );
-          stamp.position.z = T.MathUtils.lerp(0.95, 1.43, approved);
-          tool.rotation.z =
-            -0.35 + (instant ? 0 : Math.sin(time * 2.2) * 0.13 * working);
-          tool.position.y =
-            1.14 + (instant ? 0 : Math.sin(time * 1.25) * 0.035);
-          const badgeScale = Math.max(
-            0.001,
-            T.MathUtils.smoothstep(approved, 0.56, 0.97),
+          receipt.rotation.x = 1.12 * (1 - closed);
+          receipt.rotation.y = -0.22 + 0.18 * Math.sin(p * Math.PI);
+          receipt.scale.setScalar(1.36);
+
+          const arrival = ease(2.18, 2.56);
+          const contact = ease(2.58, 2.87);
+          const release = ease(2.9, 3);
+          stamp.visible = arrival > 0.001;
+          stamp.scale.setScalar(Math.max(0.001, arrival) * 1.16);
+          stamp.position.set(
+            receipt.position.x + 0.58,
+            1.45 - 1.63 * contact + 0.91 * release,
+            1.29,
           );
-          approval.scale.setScalar(badgeScale);
-          receiptSeal.scale.setScalar(
-            Math.max(0.001, T.MathUtils.smoothstep(approved, 0.83, 1)),
+          stamp.rotation.y = (1 - arrival) * -0.5;
+          const approved = ease(2.88, 3);
+          approval.visible = approved > 0.001;
+          approval.position.set(1.23, 1.12 + (1 - approved) * 0.4, 0.5);
+          approval.rotation.y = (1 - approved) * -0.7;
+          approval.scale.setScalar(Math.max(0.001, approved) * 1.45);
+          receiptSeal.scale.setScalar(Math.max(0.001, ease(2.86, 2.93)));
+
+          // No elapsed time or easing loop: reversing scroll restores the identical pose.
+          root.position.x = portrait ? 0 : -0.65;
+          root.scale.setScalar(portrait ? 1 : 0.94);
+          root.rotation.y = -0.09 + 0.09 * Math.sin(p * Math.PI);
+          camera.position.set(
+            6.2 - 0.9 * (p / 3),
+            6.2 - 0.24 * Math.sin((p / 3) * Math.PI),
+            12,
           );
-          approval.position.y =
-            1.64 + (instant ? 0 : Math.sin(time * 1.6) * 0.045 * badgeScale);
+          camera.lookAt(0, 0.25, 0);
+          element.dataset.renderedProgress = p.toFixed(4);
         };
-        const frame = (time = performance.now()) => {
+        const frame = () => {
           raf = 0;
           if (
             disposed ||
@@ -635,22 +617,9 @@ export default function MakthScene({ stage, paused }: SceneProps) {
             !contextAvailable ||
             renderer.getContext().isContextLost()
           ) {
-            previous = 0;
             return;
           }
-          const still = media.matches || values.current.paused;
-          const dt = previous
-            ? Math.min((time - previous) / 1000, 0.05)
-            : 0.016;
-          previous = time;
-          if (!still) elapsed += dt;
-          if (
-            !values.current.paused ||
-            media.matches ||
-            values.current.stage !== lastStage ||
-            !revealed
-          )
-            pose(elapsed, still, dt);
+          pose();
           renderer.render(scene, camera);
           if (
             shaderFailed ||
@@ -665,12 +634,11 @@ export default function MakthScene({ stage, paused }: SceneProps) {
             revealed = true;
             setReady(true);
           }
-          if (!still) raf = requestAnimationFrame(frame);
         };
         const wake = () => {
           if (raf) cancelAnimationFrame(raf);
           raf = 0;
-          previous = 0;
+
           if (
             !disposed &&
             !destroyed &&
@@ -679,7 +647,7 @@ export default function MakthScene({ stage, paused }: SceneProps) {
             visible &&
             !document.hidden
           )
-            frame();
+            raf = requestAnimationFrame(frame);
         };
         contextLost = (event: Event) => {
           event.preventDefault();
@@ -747,6 +715,9 @@ export default function MakthScene({ stage, paused }: SceneProps) {
     <div
       ref={host}
       className="mk3d-scene"
+      data-stage={stage}
+      data-progress={scrub.toFixed(4)}
+      data-ready={ready}
       aria-hidden="true"
       style={{
         position: "relative",
@@ -765,7 +736,22 @@ export default function MakthScene({ stage, paused }: SceneProps) {
           pointerEvents: "none",
         }}
       >
-        <ScenePoster stage={stage} />
+        {([0, 1, 2, 3] as const).map((index) => {
+          const distance = scrub - index;
+          return (
+            <div
+              key={index}
+              style={{
+                position: "absolute",
+                inset: 0,
+                opacity: Math.max(0, 1 - Math.abs(distance)),
+                transform: "translateX(" + distance * 12 + "%)",
+              }}
+            >
+              <ScenePoster stage={index} />
+            </div>
+          );
+        })}
       </div>
       <div
         ref={canvasHost}

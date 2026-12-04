@@ -1,4 +1,4 @@
-/* Native scroll chapters. These styles belong only to the Makth landing page. */
+/* One native scroll timeline, with all narration inside its sticky scene. */
 .mk .mkl {
   overflow-x: clip;
   overflow-y: visible;
@@ -15,251 +15,361 @@
 }
 
 .mk .mkl .mkl-scroll-story {
+  --mkl-story-gutter: clamp(24px, calc((100vw - 1200px) / 2), 120px);
   position: relative;
-  padding-block: 0 48px;
-  scroll-margin-block-start: 24px;
-}
-
-.mk .mkl .mkl-scroll-grid {
-  display: grid;
-  grid-template-columns: minmax(250px, 0.78fr) minmax(0, 2.12fr);
-  align-items: start;
-  gap: 56px;
-  position: relative;
-}
-
-.mk .mkl .mkl-scroll-chapters {
-  min-width: 0;
-  margin: 0;
+  height: 380svh;
   padding: 0;
-  list-style: none;
+  scroll-margin-block-start: 0;
 }
 
-.mk .mkl .mkl-scroll-chapter {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 72svh;
-  padding-block: 60px;
-  padding-inline: 30px 0;
-  scroll-margin-block-start: 20svh;
-}
-
-.mk .mkl .mkl-scroll-chapter::before {
-  content: "";
+.mk .mkl .mkl-story-marker {
   position: absolute;
-  inset-inline-start: 4px;
-  inset-block: 0;
-  width: 1px;
-  background: var(--mkl-line);
+  inline-size: 1px;
+  block-size: 1px;
+  pointer-events: none;
+  visibility: hidden;
 }
 
-.mk .mkl .mkl-scroll-chapter:first-child::before {
-  inset-block-start: 50%;
+.mk .mkl .mkl-scroll-visual {
+  position: sticky;
+  inset-block-start: 0;
+  height: 100svh;
+  min-height: 0;
+  padding: 0;
+  box-sizing: border-box;
+  overflow: clip;
+  background: var(--mkl-ivory);
 }
 
-.mk .mkl .mkl-scroll-chapter:last-child::before {
-  inset-block-end: 50%;
-}
-
-.mk .mkl .mkl-scroll-copy {
+.mk .mkl .mkl-scroll-stage {
   position: relative;
   width: 100%;
-  max-width: 310px;
+  height: 100%;
+  min-height: 0;
+  isolation: isolate;
 }
 
-.mk .mkl .mkl-scroll-copy::before {
-  content: "";
+.mk .mkl .mkl-scroll-stage .mkl-hero-stage {
   position: absolute;
-  inset-inline-start: -30px;
-  inset-block-start: 11px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid #97ad9b;
-  border-radius: 50%;
-  background: var(--mkl-ivory);
-  transition:
-    background 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: radial-gradient(
+    ellipse at 43% 54%,
+    #e0e8d8 0,
+    #edf0e6 45%,
+    #f6f3ec 85%
+  );
 }
 
-.mk .mkl .mkl-scroll-kicker {
+/* The renderer measures this full-viewport host, even on a short screen. */
+.mk .mkl .mkl-scroll-stage .mk3d-scene {
+  min-height: 0 !important;
+}
+
+.mk .mkl .mkl-story-topline {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 28px;
+  inset-inline: var(--mkl-story-gutter);
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  color: #52694e;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.mk .mkl .mkl-story-topline .mkl-experience-label {
+  font-size: 12px;
+}
+
+.mk .mkl .mkl-story-playhead {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+.mk .mkl .mkl-story-caption {
+  position: absolute;
+  z-index: 3;
+  inset-inline-start: var(--mkl-story-gutter);
+  inset-block-start: clamp(120px, 25svh, 260px);
+  inset-block-end: auto;
+  width: clamp(290px, 26vw, 365px);
+  height: 260px;
+  color: var(--mkl-forest);
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.mk .mkl .mkl-story-caption::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -36px -32px;
+  background: radial-gradient(
+    ellipse at 65% 50%,
+    #f6f3ecfa 0,
+    #f6f3eced 58%,
+    #f6f3ec00 100%
+  );
+  pointer-events: none;
+}
+
+.mk .mkl .mkl-story-panel {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  will-change: opacity, transform;
+}
+
+.mk .mkl .mkl-story-panel .mkl-scroll-kicker {
+  display: flex;
+  align-items: center;
   gap: 13px;
-  margin-block-end: 16px;
+  margin-block-end: 12px;
   color: var(--mkl-copper);
   font-size: 13px;
   font-weight: 700;
 }
 
-.mk .mkl .mkl-scroll-number {
-  font-family: Cairo, sans-serif;
+.mk .mkl .mkl-story-panel .mkl-scroll-number {
+  color: var(--mkl-copper);
   font-size: 14px;
   font-weight: 700;
-  color: var(--mkl-copper);
 }
 
-.mk .mkl .mkl-scroll-role {
+.mk .mkl .mkl-story-panel .mkl-scroll-role {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: #52694e;
-  font-size: 12px;
+  font-size: 13px;
 }
 
-.mk .mkl .mkl-scroll-role::before {
+.mk .mkl .mkl-story-panel .mkl-scroll-role::before {
   content: "";
   width: 18px;
   height: 1px;
-  background: #b7c4ad;
+  background: #aebfa4;
 }
 
-.mk .mkl .mkl-scroll-copy h2 {
-  margin-block: 0 18px;
-  font-family: "El Messiri", Cairo, sans-serif;
-  font-size: clamp(29px, 2.55vw, 36px);
-  font-weight: 700;
-  line-height: 1.45;
+.mk .mkl .mkl-story-panel h2 {
+  margin: 0 0 16px;
   color: var(--mkl-forest);
+  font-family: "El Messiri", Cairo, sans-serif;
+  font-size: clamp(32px, 3vw, 42px);
+  font-weight: 700;
+  line-height: 1.4;
   text-wrap: balance;
 }
 
-.mk .mkl .mkl-scroll-copy p {
+.mk .mkl .mkl-story-panel p {
   margin: 0;
   color: #3b5045;
   font-size: 16px;
-  line-height: 2;
+  line-height: 1.95;
   text-wrap: pretty;
 }
 
-.mk
-  .mkl
-  .mkl-scroll-chapter:is(.is-active, [aria-current="step"])
-  .mkl-scroll-copy::before {
-  background: var(--mkl-green);
-  border-color: var(--mkl-green);
-  box-shadow: 0 0 0 6px #27635312;
+.mk .mkl .mkl-story-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 27px;
+  margin-block-start: 13px;
+  padding: 3px 10px;
+  border: 1px solid #cbd8c3;
+  border-radius: 20px;
+  background: #f9fbf3e6;
+  color: #46614e;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 
-.mk
-  .mkl
-  .mkl-scroll-chapter:is(.is-active, [aria-current="step"])
-  .mkl-scroll-number {
+.mk .mkl .mkl-story-status > .mkl-status-light {
+  display: block;
+  flex: 0 0 6px;
+}
+
+.mk .mkl .mkl-story-bottom {
+  position: absolute;
+  z-index: 4;
+  inset-block-end: max(18px, env(safe-area-inset-bottom));
+  inset-inline: var(--mkl-story-gutter);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.mk .mkl .mkl-story-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 0;
+}
+
+.mk .mkl .mkl-story-track {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid #ccd7c4;
+  border-radius: 12px;
+  background: #f8f8f0ed;
+  backdrop-filter: blur(12px);
+}
+
+.mk .mkl .mkl-story-track button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 10px 13px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #52694e;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.mk .mkl .mkl-story-track button:hover {
+  background: #e8eee0;
+}
+
+.mk .mkl .mkl-story-track button[aria-current="step"] {
+  color: var(--mkl-forest);
+  background: #e4eddb;
+}
+
+.mk .mkl .mkl-story-track button > svg {
+  width: 22px;
+  height: 22px;
+  color: var(--mkl-copper);
+}
+
+.mk .mkl .mkl-story-track button[aria-current="step"] > svg {
   color: var(--mkl-green);
 }
 
-.mk .mkl .mkl-scroll-visual {
-  position: sticky;
-  inset-block-start: max(24px, calc(50svh - 260px));
-  align-self: start;
-  min-width: 0;
-  width: 100%;
-  padding-block: 12px;
-  background: var(--mkl-ivory);
+.mk .mkl .mkl-story-track-fill {
+  position: absolute;
+  inset-inline: 8px;
+  inset-block-end: 0;
+  height: 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #ccd7c4;
+  pointer-events: none;
 }
 
-.mk .mkl .mkl-scroll-visual .mkl-hero-stage {
-  height: 400px;
-  margin: 0;
+.mk .mkl .mkl-story-track-fill > span {
+  display: block;
+  height: 100%;
+  background: var(--mkl-green);
+  transform-origin: right;
 }
 
-/* The scene host's old inline minimum must follow its explicitly sized frame. */
-.mk .mkl .mkl-scroll-visual .mk3d-scene {
-  min-height: 0 !important;
-}
-
-.mk .mkl .mkl-scroll-visual .mkl-stage-controls {
-  padding-block-start: 12px;
-}
-
-.mk .mkl .mkl-scroll-visual .mkl-stage-controls > button {
-  padding-inline: 10px;
-  gap: 9px;
-  min-height: 62px;
-  font-size: 12px;
-  text-align: start;
-}
-
-.mk .mkl .mkl-scroll-visual .mkl-control-arrow {
-  display: none;
-}
-
-.mk .mkl .mkl-scroll-current {
-  display: none;
+.mk .mkl .mkl-story-track .mkl-stage-number {
+  color: #5c6d55;
+  font-size: 10px;
+  font-weight: 500;
 }
 
 .mk .mkl .mkl-scroll-hint {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 9px;
-  min-height: 36px;
+  min-height: 32px;
   margin: 0;
-  color: #5c6d55;
+  color: #52694e;
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
-.mk .mkl .mkl-scroll-hint svg {
-  width: 15px;
-  height: 15px;
+.mk .mkl .mkl-story-skip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding-inline: 5px;
+  color: #52694e;
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 5px;
 }
 
-.mk .mkl .mkl-scroll-progress {
-  height: 2px;
-  margin-block: 10px 0;
-  background: var(--mkl-line);
-  border-radius: 2px;
-  overflow: hidden;
+.mk .mkl .mkl-scroll-stage .mkl-scene-status {
+  inset-block-end: auto;
+  inset-block-start: 24px;
+  left: var(--mkl-story-gutter);
+  transform: none;
 }
 
-.mk .mkl .mkl-scroll-progress > span {
-  display: block;
-  height: 100%;
-  background: var(--mkl-green);
-  transform-origin: right;
-  transition: transform 220ms ease;
+.mk .mkl .mkl-story-fallback {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(1200px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 48px 0;
+  gap: 32px;
+  list-style: none;
 }
 
-@media (min-width: 1440px) and (min-height: 850px) {
-  .mk .mkl .mkl-scroll-visual .mkl-hero-stage {
-    height: 420px;
-  }
+.mk .mkl .mkl-story-fallback h2,
+.mk .mkl .mkl-story-fallback h3 {
+  margin-block-end: 12px;
+}
+
+.mk .mkl .mkl-story-fallback p {
+  font-size: 16px;
+  line-height: 1.9;
 }
 
 @media (max-width: 1100px) {
-  .mk .mkl .mkl-scroll-grid {
-    grid-template-columns: minmax(225px, 0.8fr) minmax(0, 1.8fr);
-    gap: 32px;
+  .mk .mkl .mkl-story-caption {
+    width: 295px;
+    height: 255px;
   }
 
-  .mk .mkl .mkl-scroll-visual .mkl-hero-stage {
-    height: 360px;
+  .mk .mkl .mkl-story-panel h2 {
+    font-size: 34px;
   }
 
-  .mk .mkl .mkl-scroll-copy h2 {
-    font-size: 30px;
-  }
-
-  .mk .mkl .mkl-scroll-copy p {
+  .mk .mkl .mkl-story-panel p {
     font-size: 15px;
   }
 
-  .mk .mkl .mkl-scroll-visual .mkl-stage-controls > button {
-    flex-direction: column;
-    justify-content: center;
-    gap: 7px;
-    min-height: 77px;
-    padding: 10px 4px;
-    font-size: 11px;
-    text-align: center;
+  .mk .mkl .mkl-story-track button {
+    font-size: 12px;
+    gap: 8px;
+    padding-inline: 7px;
   }
+}
 
-  .mk .mkl .mkl-scroll-visual .mkl-stage-number {
-    display: none;
+/* A portrait tablet leaves its upper scene clear and reads the copy below it. */
+@media (min-width: 701px) and (max-width: 900px) and (min-height: 720px) {
+  .mk .mkl .mkl-story-caption {
+    inset-block-start: auto;
+    inset-block-end: 140px;
+    width: min(460px, calc(100% - 48px));
+    height: 210px;
   }
 }
 
@@ -269,193 +379,223 @@
   }
 
   .mk .mkl .mkl-hero-head {
-    margin-block-end: 26px;
+    margin-block-end: 28px;
   }
 
   .mk .mkl .mkl-scroll-story {
-    padding-block-end: 35px;
-    scroll-margin-block-start: 0;
+    --mkl-story-gutter: 16px;
   }
 
-  /* Flex keeps the sticky visual's containing block as the entire story. */
-  .mk .mkl .mkl-scroll-grid {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
+  .mk .mkl .mkl-story-topline {
+    inset-block-start: 18px;
+    font-size: 10px;
   }
 
-  .mk .mkl .mkl-scroll-visual {
-    order: -1;
-    position: sticky;
-    inset-block-start: 0;
-    align-self: stretch;
-    z-index: 5;
-    padding-block: 12px 0;
-    border-block-end: 1px solid var(--mkl-line);
+  .mk .mkl .mkl-story-topline .mkl-experience-label {
+    font-size: 10px;
   }
 
-  .mk .mkl .mkl-scroll-visual .mkl-hero-stage {
-    height: clamp(180px, 27svh, 220px);
+  .mk .mkl .mkl-scroll-stage .mkl-scene-status {
+    inset-block-start: 54px;
+    font-size: 10px;
+    padding: 4px 10px;
+  }
+
+  .mk .mkl .mkl-story-caption {
+    inset-inline: 16px;
+    inset-block-start: auto;
+    inset-block-end: 110px;
+    width: auto;
+    height: 240px;
+    border: 1px solid #e6e9df;
     border-radius: 16px;
+    background: #f7f6eeed;
+    backdrop-filter: blur(14px);
   }
 
-  .mk .mkl .mkl-scroll-current {
-    display: block;
-    min-height: 174px;
-    padding: 15px 4px 5px;
-    background: var(--mkl-ivory);
+  .mk .mkl .mkl-story-caption::before {
+    display: none;
   }
 
-  .mk .mkl .mkl-scroll-current .mkl-scroll-kicker {
-    margin-block-end: 7px;
+  .mk .mkl .mkl-story-panel {
+    padding: 17px 19px;
+  }
+
+  .mk .mkl .mkl-story-panel .mkl-scroll-kicker {
+    margin-block-end: 8px;
     gap: 10px;
     font-size: 12px;
-    line-height: 1.7;
   }
 
-  .mk .mkl .mkl-scroll-current h2 {
-    margin: 0 0 9px;
-    font-family: "El Messiri", Cairo, sans-serif;
-    font-size: 26px;
-    font-weight: 700;
+  .mk .mkl .mkl-story-panel .mkl-scroll-number,
+  .mk .mkl .mkl-story-panel .mkl-scroll-role {
+    font-size: 12px;
+  }
+
+  .mk .mkl .mkl-story-panel h2 {
+    margin-block-end: 9px;
+    font-size: 29px;
     line-height: 1.35;
-    color: var(--mkl-forest);
   }
 
-  .mk .mkl .mkl-scroll-current p {
-    margin: 0;
-    color: #3b5045;
-    font-size: 15px;
-    line-height: 1.8;
+  .mk .mkl .mkl-story-panel p {
+    font-size: 14px;
+    line-height: 1.85;
   }
 
-  .mk
-    .mkl
-    .mkl-scroll-story[data-enhanced="true"]
-    .mkl-scroll-chapters
-    .mkl-scroll-copy {
-    visibility: hidden;
+  .mk .mkl .mkl-story-status {
+    min-height: 24px;
+    margin-block-start: 10px;
+    padding: 3px 9px;
+    font-size: 10px;
   }
 
-  .mk .mkl .mkl-scroll-visual .mkl-stage-top {
+  .mk .mkl .mkl-story-bottom {
     inset-inline: 12px;
-    inset-block-start: 10px;
+    inset-block-end: max(10px, env(safe-area-inset-bottom));
+    gap: 5px 12px;
   }
 
-  .mk .mkl .mkl-scroll-visual .mkl-stage-controls {
-    padding-block-start: 7px;
+  .mk .mkl .mkl-story-track {
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
   }
 
-  .mk .mkl .mkl-scroll-visual .mkl-stage-controls > button {
-    min-height: 64px;
-    padding: 7px 2px;
+  .mk .mkl .mkl-story-track button {
+    flex-direction: column;
     gap: 5px;
-    font-size: 11px;
-    line-height: 1.7;
+    min-height: 58px;
+    padding: 6px 1px;
+    font-size: 10px;
+    line-height: 1.6;
   }
 
-  .mk .mkl .mkl-scroll-visual .mkl-stage-controls > button > svg {
-    width: 20px;
-    height: 20px;
+  .mk .mkl .mkl-story-track button > svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .mk .mkl .mkl-story-track .mkl-stage-number {
+    display: none;
   }
 
   .mk .mkl .mkl-scroll-hint {
     min-height: 24px;
-    font-size: 10px;
+    font-size: 9px;
   }
 
-  .mk .mkl .mkl-scroll-chapters {
-    padding-block-start: 14px;
+  .mk .mkl .mkl-story-skip {
+    min-height: 28px;
+    font-size: 9px;
   }
 
-  .mk .mkl .mkl-scroll-chapter {
-    min-height: 72svh;
-    padding-block: 55px;
-    padding-inline: 27px 5px;
-    scroll-margin-block-start: calc(min(34svh, 280px) + 142px);
-  }
-
-  .mk .mkl .mkl-scroll-copy {
-    max-width: 100%;
-  }
-
-  .mk .mkl .mkl-scroll-copy::before {
-    inset-inline-start: -27px;
-  }
-
-  .mk .mkl .mkl-scroll-kicker {
-    margin-block-end: 12px;
-    font-size: 12px;
-  }
-
-  .mk .mkl .mkl-scroll-copy h2 {
-    margin-block-end: 14px;
-    font-size: 29px;
-    line-height: 1.4;
-  }
-
-  .mk .mkl .mkl-scroll-copy p {
-    font-size: 15px;
-    line-height: 1.95;
+  .mk .mkl .mkl-story-fallback {
+    grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 360px) {
-  .mk .mkl .mkl-scroll-visual .mkl-stage-controls > button {
-    font-size: 10px;
+  .mk .mkl .mkl-story-caption {
+    height: 245px;
   }
 
-  .mk .mkl .mkl-scroll-copy h2 {
+  .mk .mkl .mkl-story-panel {
+    padding-inline: 15px;
+  }
+
+  .mk .mkl .mkl-story-panel h2 {
     font-size: 27px;
   }
 
-  .mk .mkl .mkl-scroll-copy p {
-    font-size: 14px;
+  .mk .mkl .mkl-story-track button {
+    font-size: 9px;
   }
 }
 
-@media (max-width: 700px) and (max-height: 650px) {
-  .mk .mkl .mkl-scroll-visual .mkl-hero-stage {
-    height: clamp(110px, calc(100svh - 310px), 280px);
+@media (max-height: 620px) {
+  .mk .mkl .mkl-story-topline {
+    inset-block-start: 16px;
+  }
+
+  .mk .mkl .mkl-story-caption {
+    inset-block-start: auto;
+    height: 185px;
+    inset-block-end: 100px;
+  }
+
+  .mk .mkl .mkl-story-panel h2 {
+    font-size: 28px;
+    margin-block-end: 8px;
+  }
+
+  .mk .mkl .mkl-story-panel p {
+    font-size: 13px;
+    line-height: 1.75;
+  }
+
+  .mk .mkl .mkl-story-panel .mkl-scroll-kicker {
+    margin-block-end: 7px;
+    font-size: 11px;
+  }
+
+  .mk .mkl .mkl-story-track button {
+    min-height: 48px;
+  }
+
+  .mk .mkl .mkl-story-bottom {
+    inset-block-end: 8px;
+  }
+
+  .mk .mkl .mkl-scroll-hint {
+    min-height: 24px;
+  }
+}
+
+@media (max-width: 700px) and (max-height: 620px) {
+  .mk .mkl .mkl-story-caption {
+    inset-block-end: 104px;
+    height: 175px;
+  }
+
+  .mk .mkl .mkl-story-panel {
+    padding: 12px 15px;
+  }
+
+  .mk .mkl .mkl-story-panel h2 {
+    font-size: 24px;
+  }
+
+  .mk .mkl .mkl-story-status {
+    display: none;
+  }
+
+  .mk .mkl .mkl-story-track button {
+    min-height: 50px;
+    font-size: 9px;
   }
 
   .mk .mkl .mkl-scroll-hint {
     display: none;
   }
 
-  .mk .mkl .mkl-scroll-visual .mkl-stage-controls > button {
-    min-height: 64px;
+  .mk .mkl .mkl-story-skip {
+    min-height: 24px;
   }
 }
 
-/* A short phone uses normal document flow so no pinned panel can hide its copy. */
-@media (max-width: 700px) and (max-height: 600px) {
-  .mk .mkl .mkl-scroll-visual {
-    position: static;
-    inset-block-start: auto;
+@media (scripting: none) {
+  .mk .mkl .mkl-scroll-story {
+    height: auto;
   }
 
-  .mk .mkl .mkl-scroll-current {
+  .mk .mkl .mkl-scroll-visual {
+    position: relative;
+    height: min(100svh, 850px);
+  }
+
+  .mk .mkl .mkl-story-marker {
     display: none;
-  }
-
-  .mk
-    .mkl
-    .mkl-scroll-story[data-enhanced="true"]
-    .mkl-scroll-chapters
-    .mkl-scroll-copy {
-    visibility: visible;
-  }
-}
-
-@media (min-width: 701px) and (max-height: 650px) {
-  .mk .mkl .mkl-scroll-visual {
-    inset-block-start: 12px;
-  }
-
-  .mk .mkl .mkl-scroll-visual .mkl-hero-stage {
-    height: clamp(150px, calc(100svh - 185px), 360px);
   }
 }
 

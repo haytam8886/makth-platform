@@ -100,7 +100,6 @@ const stages: {
   icon: IconName;
   description: string;
   status: string;
-  action: string;
 }[] = [
   {
     title: "رفع البلاغ",
@@ -109,7 +108,6 @@ const stages: {
     description:
       "الموقع والتصنيف ووصف العطل. يبدأ الفريق بتفاصيل واضحة من أول بلاغ.",
     status: "بلاغ جديد",
-    action: "أرسل البلاغ",
   },
   {
     title: "إسناد المهمة",
@@ -117,8 +115,7 @@ const stages: {
     icon: "assign",
     description:
       "تراجع الإدارة البلاغ وتحوّله للفني المختص، ليصبح لكل مهمة مسؤول محدد.",
-    status: "بانتظار الإسناد",
-    action: "أسند للفني",
+    status: "أُسند للفني",
   },
   {
     title: "توثيق الإنجاز",
@@ -126,8 +123,7 @@ const stages: {
     icon: "tool",
     description:
       "يستلم الفني المهمة، ويحدّث حالتها ويوثّق العمل بصور قبل الإصلاح وبعده.",
-    status: "قيد التنفيذ",
-    action: "وثّق الإنجاز",
+    status: "تم توثيق الإصلاح",
   },
   {
     title: "مراجعة وإغلاق",
@@ -136,7 +132,6 @@ const stages: {
     description:
       "تراجع الإدارة النتيجة والصور، وتعتمد الإنجاز أو تعيد البلاغ للمتابعة.",
     status: "تمت المراجعة",
-    action: "أعد التجربة",
   },
 ];
 const faqs = [
@@ -158,17 +153,126 @@ const faqs = [
   ],
 ];
 
+function MaintenanceStory({ reducedMotion }: { reducedMotion: boolean }) {
+  const { storyRef, visualRef, progress, stage, jumpToStage } =
+    useScrollStory(reducedMotion);
+  return (
+    <div
+      ref={storyRef}
+      id="maintenance-story"
+      className="mkl-scroll-story"
+      data-progress={progress.toFixed(4)}
+      role="region"
+      aria-label="رحلة البلاغ مع التمرير"
+    >
+      {stages.map((item, index) => (
+        <span
+          key={item.title}
+          id={`mkl-story-step-${index}`}
+          className="mkl-story-marker"
+          aria-hidden="true"
+          style={{
+            top: `calc(${(index / 3) * 100}% - ${(index / 3) * 100}svh)`,
+          }}
+        />
+      ))}
+      <div ref={visualRef} className="mkl-scroll-visual">
+        <div className="mkl-scroll-stage">
+          <div className="mkl-hero-stage" data-stage={stage}>
+            <MakthScene
+              stage={stage}
+              progress={reducedMotion ? stage : progress}
+            />
+          </div>
+          <div className="mkl-story-topline">
+            <span className="mkl-experience-label">
+              <span /> رحلة بلاغ الغرفة ٢٠٤
+            </span>
+            <span className="mkl-story-playhead" aria-hidden="true">
+              0{stage + 1} / 04
+            </span>
+          </div>
+          <div className="mkl-story-caption" aria-live="polite">
+            {stages.map((item, index) => {
+              const distance = progress - index;
+              // Keep an explanation legible even when the playhead stops between steps.
+              const opacity = Number(stage === index);
+              return (
+                <div
+                  key={item.title}
+                  className="mkl-story-panel"
+                  aria-hidden={stage !== index}
+                  style={{
+                    opacity,
+                    transform: `translateY(${reducedMotion ? 0 : distance * -12}px)`,
+                  }}
+                >
+                  <div className="mkl-scroll-kicker">
+                    <span className="mkl-scroll-number">0{index + 1}</span>
+                    <span className="mkl-scroll-role">{item.role}</span>
+                  </div>
+                  <h2>{item.title}</h2>
+                  <p>{item.description}</p>
+                  <span className="mkl-story-status">
+                    <span className={`mkl-status-light stage-${index}`} />
+                    {item.status}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mkl-story-bottom">
+            <nav className="mkl-story-track" aria-label="مراحل رحلة البلاغ">
+              {stages.map((item, index) => (
+                <button
+                  key={item.title}
+                  type="button"
+                  aria-current={stage === index ? "step" : undefined}
+                  onClick={() => jumpToStage(index as Stage)}
+                >
+                  <span className="mkl-story-track-fill" aria-hidden="true">
+                    <span
+                      style={{
+                        transform: `scaleX(${Math.min(1, Math.max(0, (progress / 3) * 4 - index))})`,
+                      }}
+                    />
+                  </span>
+                  <Icon name={item.icon} />
+                  <span>{item.title}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="mkl-story-bottom-row">
+              <p className="mkl-scroll-hint">
+                <span aria-hidden="true">↓</span> مرّر لتحرّك المشهد
+              </p>
+              <a className="mkl-story-skip" href="#features">
+                تجاوز العرض <Icon name="arrow" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <noscript>
+        <ol className="mkl-story-fallback">
+          {stages.map((item) => (
+            <li key={item.title}>
+              <h2>{item.title}</h2>
+              <p>{item.description}</p>
+            </li>
+          ))}
+        </ol>
+      </noscript>
+    </div>
+  );
+}
+
 export default function LandingExperience() {
-  const [stage, setStage] = useState<Stage>(0);
-  const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [months, setMonths] = useState(6);
-  const { storyRef, visualRef, jumpToStage, enhanced } = useScrollStory(
-    setStage,
-    reducedMotion,
-  );
+
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => setReducedMotion(preference.matches);
@@ -176,14 +280,12 @@ export default function LandingExperience() {
     preference.addEventListener("change", update);
     return () => preference.removeEventListener("change", update);
   }, []);
-  const current = stages[stage];
-  const nextStage = () => setStage(((stage + 1) % 4) as Stage);
 
   return (
     <div
       className="mkl"
       dir="rtl"
-      data-paused={paused || reducedMotion}
+      data-paused={reducedMotion}
       data-type="software"
       data-radius="soft"
     >
@@ -259,278 +361,13 @@ export default function LandingExperience() {
                     افتح التطبيق <Icon name="arrow" />
                   </a>
                   <a className="mkl-text-link" href="#maintenance-story">
-                    جرّب رحلة البلاغ <span aria-hidden="true">↙</span>
+                    شاهد رحلة البلاغ <span aria-hidden="true">↙</span>
                   </a>
                 </div>
               </div>
             </div>
           </div>
-          <div
-            ref={storyRef}
-            id="maintenance-story"
-            className="mkl-scroll-story"
-            data-enhanced={enhanced}
-            role="region"
-            aria-label="رحلة البلاغ مع التمرير"
-          >
-            <div className="mkl-wrap wrap mkl-scroll-grid">
-              <ol className="mkl-scroll-chapters">
-                {stages.map((item, index) => (
-                  <li
-                    key={item.title}
-                    id={`mkl-story-step-${index}`}
-                    className={`mkl-scroll-chapter ${stage === index ? "is-active" : ""}`}
-                    aria-current={stage === index ? "step" : undefined}
-                  >
-                    <div className="mkl-scroll-copy">
-                      <div className="mkl-scroll-kicker">
-                        <span className="mkl-scroll-number">0{index + 1}</span>
-                        <span className="mkl-scroll-role">{item.role}</span>
-                      </div>
-                      <h2>{item.title}</h2>
-                      <p>{item.description}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              <div ref={visualRef} className="mkl-scroll-visual">
-                <div
-                  className="mkl-hero-stage mkl-enter mkl-enter-third"
-                  data-stage={stage}
-                >
-                  <div className="mkl-stage-top">
-                    <span className="mkl-experience-label">
-                      <span /> تجربة تفاعلية{" "}
-                      <span className="mkl-label-divider" /> غرفة ٢٠٤
-                    </span>
-                    <button
-                      className="mkl-motion-button"
-                      type="button"
-                      onClick={() => setPaused(!paused)}
-                      disabled={reducedMotion}
-                      aria-pressed={paused || reducedMotion}
-                      aria-label={
-                        reducedMotion
-                          ? "الحركة مخففة حسب إعدادات الجهاز"
-                          : paused
-                            ? "تشغيل الحركة"
-                            : "إيقاف الحركة"
-                      }
-                    >
-                      <Icon name={paused ? "play" : "pause"} />
-                      <span>
-                        {reducedMotion
-                          ? "الحركة مخففة"
-                          : paused
-                            ? "تشغيل الحركة"
-                            : "إيقاف الحركة"}
-                      </span>
-                    </button>
-                  </div>
-                  <MakthScene stage={stage} paused={paused || reducedMotion} />
-                  <div className="mkl-scene-status" aria-live="polite">
-                    <span className={`mkl-status-light stage-${stage}`} />
-                    {current.status}
-                  </div>
-                </div>
-                <div className="mkl-scroll-current" aria-live="polite">
-                  <div className="mkl-scroll-kicker">
-                    <span className="mkl-scroll-number">0{stage + 1}</span>
-                    <span className="mkl-scroll-role">{current.role}</span>
-                  </div>
-                  <h2>{current.title}</h2>
-                  <p>{current.description}</p>
-                </div>
-                <div
-                  className="mkl-stage-controls"
-                  aria-label="مراحل تجربة البلاغ"
-                >
-                  {stages.map((item, index) => (
-                    <button
-                      type="button"
-                      key={item.title}
-                      aria-pressed={stage === index}
-                      className={stage === index ? "is-active" : ""}
-                      onClick={() => jumpToStage(index as Stage)}
-                    >
-                      <span className="mkl-stage-number">0{index + 1}</span>
-                      <Icon name={item.icon} />
-                      <span>{item.title}</span>
-                      <span className="mkl-control-arrow" aria-hidden="true">
-                        ←
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <p className="mkl-scroll-hint">
-                  <span aria-hidden="true">↓</span> مرّر لأسفل لتتابع البلاغ خطوة
-                  بخطوة
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section
-          className="mkl-journey"
-          id="journey"
-          aria-labelledby="journey-title"
-        >
-          <div className="mkl-wrap wrap mkl-journey-grid">
-            <div className="mkl-journey-copy">
-              <span className="mkl-eyebrow">٤ مراحل، من أول بلاغ</span>
-              <h2 id="journey-title">
-                كل بلاغ له مسؤول.
-                <br />
-                <span>وكل إنجاز له مراجعة.</span>
-              </h2>
-              <p>اضغط على أي مرحلة وشاهد كيف ينتقل البلاغ بين أعضاء الفريق.</p>
-              <div
-                className="mkl-journey-steps"
-                aria-label="اختيار مرحلة الرحلة"
-              >
-                {stages.map((item, index) => (
-                  <button
-                    key={item.title}
-                    type="button"
-                    className={stage === index ? "is-active" : ""}
-                    aria-pressed={stage === index}
-                    onClick={() => setStage(index as Stage)}
-                  >
-                    <span className="mkl-step-icon">
-                      <Icon name={item.icon} />
-                    </span>
-                    <span>
-                      <strong>{item.title}</strong>
-                      <small>{item.role}</small>
-                    </span>
-                    <span className="mkl-step-index">0{index + 1}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div
-              className="mkl-app-frame app-frame"
-              aria-label="تجربة تفاعلية لبلاغ صيانة"
-            >
-              <div className="mkl-app-top">
-                <div className="mkl-app-brand">
-                  <img
-                    src="/brand/makth-symbol.svg"
-                    width="25"
-                    height="25"
-                    alt=""
-                  />
-                  <b>مكث</b>
-                  <span>الصيانة</span>
-                </div>
-                <span className="mkl-demo-label">تجربة الرحلة</span>
-              </div>
-              <div className="mkl-app-body">
-                <div className="mkl-app-breadcrumb">
-                  الصيانة <span>/</span> بلاغ الغرفة ٢٠٤
-                </div>
-                <div className="mkl-ticket-heading">
-                  <span className="mkl-ticket-icon">
-                    <Icon name="tool" />
-                  </span>
-                  <div>
-                    <small>تكييف · الدور الثاني</small>
-                    <h3>التكييف لا يبرّد</h3>
-                  </div>
-                  <span className={`mkl-ticket-state stage-${stage}`}>
-                    {current.status}
-                  </span>
-                </div>
-                <div className="mkl-ticket-details">
-                  <span>
-                    الموقع <b>غرفة ٢٠٤</b>
-                  </span>
-                  <span>
-                    التصنيف <b>تكييف</b>
-                  </span>
-                  <span>
-                    المسؤول <b>{current.role}</b>
-                  </span>
-                </div>
-                <div className="mkl-ticket-content" key={stage}>
-                  <div className="mkl-ticket-section-title">
-                    <span className="mkl-small-icon">
-                      <Icon name={current.icon} />
-                    </span>
-                    <h4>{current.title}</h4>
-                  </div>
-                  <p>{current.description}</p>
-                  {stage === 0 && (
-                    <div className="mkl-report-preview">
-                      <span>وصف العطل</span>
-                      <p>المكيف يعمل، لكن الهواء غير بارد. يحتاج إلى فحص.</p>
-                      <div>
-                        <Icon name="camera" />
-                        <span>إرفاق صورة للعطل</span>
-                        <Icon name="plus" />
-                      </div>
-                    </div>
-                  )}
-                  {stage === 1 && (
-                    <div className="mkl-assignment">
-                      <span className="mkl-avatar">ف</span>
-                      <div>
-                        <strong>فني الصيانة</strong>
-                        <span>تخصص التكييف</span>
-                      </div>
-                      <span className="mkl-selected-check">✓</span>
-                    </div>
-                  )}
-                  {stage === 2 && (
-                    <div className="mkl-photo-pair">
-                      <div>
-                        <Icon name="camera" />
-                        <span>قبل الإصلاح</span>
-                      </div>
-                      <Icon name="arrow" />
-                      <div className="mkl-photo-done">
-                        <Icon name="camera" />
-                        <span>
-                          بعد الإصلاح <b>✓</b>
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                  {stage === 3 && (
-                    <div className="mkl-approved">
-                      <span>
-                        <Icon name="check" />
-                      </span>
-                      <strong>إنجاز موثّق ومعتمد</strong>
-                      <small>تمت مراجعة العمل وإغلاق البلاغ</small>
-                    </div>
-                  )}
-                </div>
-                <div className="mkl-ticket-footer">
-                  <span>
-                    <Icon name="shield" /> لكل دور صلاحياته
-                  </span>
-                  <button
-                    type="button"
-                    className="mkl-button"
-                    onClick={nextStage}
-                  >
-                    {current.action}
-                    <Icon name={stage === 3 ? "report" : "arrow"} />
-                  </button>
-                </div>
-              </div>
-              <div className="mkl-app-progress" aria-hidden="true">
-                {stages.map((item, index) => (
-                  <span
-                    key={item.title}
-                    className={index <= stage ? "is-complete" : ""}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
+          <MaintenanceStory reducedMotion={reducedMotion} />
         </section>
 
         <section
@@ -554,11 +391,7 @@ export default function LandingExperience() {
               </p>
             </div>
             <div className="mkl-feature-grid">
-              <a
-                className="mkl-feature-card"
-                href="#journey"
-                onClick={() => setStage(2)}
-              >
+              <a className="mkl-feature-card" href="#mkl-story-step-2">
                 <div
                   className="mkl-feature-art mkl-art-camera"
                   aria-hidden="true"
@@ -578,11 +411,7 @@ export default function LandingExperience() {
                 <p>صور قبل الإصلاح وبعده تساعد الإدارة على مراجعة النتيجة.</p>
                 <span className="mkl-feature-link">جرّب توثيق الإنجاز</span>
               </a>
-              <a
-                className="mkl-feature-card"
-                href="#journey"
-                onClick={() => setStage(1)}
-              >
+              <a className="mkl-feature-card" href="#mkl-story-step-1">
                 <div
                   className="mkl-feature-art mkl-art-routing"
                   aria-hidden="true"
@@ -611,11 +440,7 @@ export default function LandingExperience() {
                 </p>
                 <span className="mkl-feature-link">جرّب إسناد المهمة</span>
               </a>
-              <a
-                className="mkl-feature-card"
-                href="#journey"
-                onClick={() => setStage(3)}
-              >
+              <a className="mkl-feature-card" href="#mkl-story-step-3">
                 <div
                   className="mkl-feature-art mkl-art-review"
                   aria-hidden="true"
@@ -763,7 +588,7 @@ export default function LandingExperience() {
             <Brand />
             <p>إدارة الصيانة، من البلاغ إلى الإنجاز.</p>
             <nav aria-label="روابط التذييل">
-              <a href="#journey">رحلة البلاغ</a>
+              <a href="#maintenance-story">رحلة البلاغ</a>
               <Link href="/workspace">دخول الإدارة</Link>
             </nav>
           </div>
