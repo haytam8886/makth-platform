@@ -22,7 +22,11 @@ export function appConnUrl(): { url: string; asApp: boolean } {
   return { url: base, asApp: false };
 }
 // TLS: نتحقق من الشهادة (ما فيه rejectUnauthorized:false)
-const mk = (url: string, max: number) => new Pool({ connectionString: url, max, idleTimeoutMillis: 10000, ...(/neon\.tech/.test(url) ? { ssl: true } : {}) });
+const mk = (url: string, max: number) => {
+  const p=new Pool({ connectionString: url, max, idleTimeoutMillis: 10000, connectionTimeoutMillis:10000, ...(/neon\.tech/.test(url) ? { ssl: true } : {}) });
+  p.on('error',()=>console.error('[makth-operations] idle database connection failed'));
+  return p;
+};
 function pool(): Pool { return (g.__soraPool ||= mk(appConnUrl().url, +(process.env.PG_POOL_MAX || 3))); }
 // المخطط: في الإنتاج يتشغّل وقت البناء بسلسلة المالك. وقت التشغيل ما نلمس المخطط إلا محليًا (بدون دور التطبيق)
 async function ensureSchema() {
@@ -35,7 +39,7 @@ async function ensureSchema() {
 async function scoped<R>(tenant: string, fn: (c: PoolClient) => Promise<R>, lock = true): Promise<R> {
   await ensureSchema(); const c = await pool().connect();
   try {
-    await c.query('BEGIN; SET LOCAL ROLE sora_app');
+    await c.query("BEGIN; SET LOCAL ROLE sora_app; SET LOCAL statement_timeout='20s'; SET LOCAL lock_timeout='5s'");
     await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenant]);
     await c.query('SELECT mk_operational_policy($1)',[tenant]);
     if(lock)await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[tenant]);

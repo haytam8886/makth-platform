@@ -2,6 +2,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t as tt, td as tdd, te as tee, dur as durr, dirOf, hasLang, LANGS, gtUrl, fmtNum, scriptOf, localeOf, SOURCE } from '@/src/platform/i18n';
 import {operationalStorageKey} from '@/src/operations/client-scope';
+import {losesOperationalAccess,preserveQueuedWork,retryableOperationalFailure} from '@/src/operations/client-resilience';
 
 type Any = any;
 // اللغة: كل نص الواجهة من مرجع اللغات المركزي (src/platform/i18n). اللغة الحالية تتحدد من حساب المستخدم (أو الجهاز قبل الدخول)، والاحتياط العربي
@@ -52,8 +53,8 @@ const CANCEL_R = ['مكرر', 'انرفع بالغلط'];
 const HOLD_R = ['ننتظر قطعة', 'الغرفة مشغولة', 'يحتاج فني خارجي'];
 
 let OP_ACTOR:string|null=null;
-const pausedAccess=(e:Any)=>[401,402,403,428].includes(e.status)||e.code==='ACTOR_CHANGED';
-const ls = { get: (k: string, d: Any = null) => { try { const key=operationalStorageKey(OP_ACTOR,k);const v = key?localStorage.getItem(key):null; return v ? JSON.parse(v) : d; } catch { return d; } }, set: (k: string, v: Any) => { try { const key=operationalStorageKey(OP_ACTOR,k);if(key)localStorage.setItem(key, JSON.stringify(v)); } catch {} } };
+const liveReports=new Set<string>();
+const ls = { get: (k: string, d: Any = null,actor=OP_ACTOR) => { try { const key=operationalStorageKey(actor,k);const v = key?localStorage.getItem(key):null; return v ? JSON.parse(v) : d; } catch { return d; } }, set: (k: string, v: Any,actor=OP_ACTOR) => { try { const key=operationalStorageKey(actor,k);if(key)localStorage.setItem(key, JSON.stringify(v)); } catch {} } };
 // منذ متى (السجل، الجرس، التفاصيل): Intl.RelativeTimeFormat بلغة المستخدم («قبل 3 ساعات» / «3 hours ago»)، وبأرقام لاتينية
 const RTF: Record<string, Intl.RelativeTimeFormat | null> = {};
 const rtf = () => { const loc = localeOf(LANG); if (!(loc in RTF)) { try { let f = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }); const ro = f.resolvedOptions(); if (ro.numberingSystem !== 'latn' || ro.locale.split('-')[0] !== loc.split('-')[0]) f = null as Any; RTF[loc] = f; } catch { RTF[loc] = null; } } return RTF[loc]; };
@@ -138,7 +139,7 @@ export default function Home() {
   const [online, setOnline] = useState(true);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(''), 2600); };
   const [q, setQ] = useState<QItem[]>([]); const [qs, setQs] = useState<Any>(null); // qs: { msg } أو { err, item }
-  const sRef = useRef<Any>(null); sRef.current = S; const qRef = useRef<QItem[]>([]); const busyQ = useRef(false);
+  const sRef = useRef<Any>(null); sRef.current = S; const qRef = useRef<QItem[]>([]); const busyQ = useRef(false);const busyReports=useRef(false);
   useEffect(() => { const x = ls.get(AQ, []); qRef.current = x; setQ(x);setQs(null); }, [S?.context?.companyId,S?.me?.id]);
   const saveQ = (x: QItem[]) => { qRef.current = x; ls.set(AQ, x); setQ(x); };
 
@@ -147,13 +148,13 @@ export default function Home() {
     const requestActor=OP_ACTOR;
     const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json',...(requestActor?{'x-makth-actor':requestActor}:{}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'same-origin' });
     const d = await r.json().catch(() => ({}));
-    if ([401,402,403].includes(r.status) && path !== 'login'||d.code==='ACTOR_CHANGED') { OP_ACTOR=null;setS(null); setPhase('out');setToast(E(d.error,d.code,d.vars)); }
+    if (path !== 'login' && losesOperationalAccess({status:r.status,code:d.code})) { OP_ACTOR=null;setS(null); setPhase('out');setToast(E(d.error,d.code,d.vars)); }
     if (!r.ok) throw Object.assign(new Error(E(d.error, d.code, d.vars)), { status: r.status, code: d.code, vars: d.vars });
     if(requestActor&&OP_ACTOR!==requestActor)throw Object.assign(new Error('تغير حساب الجلسة. حدّث الصفحة.'),{status:409,code:'ACTOR_CHANGED'});
     if(d.context?.companyId&&d.me?.id)OP_ACTOR=d.context.companyId+':'+d.me.id;
     return d;
   }, []);
-  const refresh = useCallback(async () => { try { const d = await api('state'); setS(d); setPhase('in'); return d; } catch (e: Any) { setPhase((p) => (p === 'in' && !e.status ? p : 'out')); } }, [api]);
+  const refresh = useCallback(async () => { try { const d = await api('state'); setS(d); setPhase('in'); return d; } catch (e: Any) { setPhase((p) => (p === 'in' && !losesOperationalAccess(e) ? p : 'out')); } }, [api]);
   // v22 (P2 جولة V23): تحديث خفيف بالخلفية على نفس /api/tick (كل 15 ث والصفحة ظاهرة بس، ما فيه مؤقت جديد) + /api/state عند الرجوع للصفحة/التركيز/رجوع النت.
   //   طلب واحد بالمرة (busy)، وفجوة 2 ث بين أي طلبين (visibilitychange وfocus يجون مع بعض)، وتراجع عند الخطأ (30 ث ← 60 ← 120 حد أقصى) للاستطلاع الدوري بس.
   //   بلاغ ما شفناه قبل (ومو من بلاغاتي أنا) ← توست «🆕 بلاغ جديد #رقم» عبر التوست الموجود، وموضع التمرير يثبت على العنصر اللي قدام المستخدم.
@@ -198,14 +199,19 @@ export default function Home() {
   // صندوق الصادر: البلاغ ما يضيع لو انقطع النت
   const flush = useCallback(async () => {
     const actor=OP_ACTOR;if(!actor)return;
-    const box = ls.get('sora_outbox', []); if (!box.length || phase !== 'in') return;
-    const left: Any[] = [];
+    const box = ls.get('sora_outbox', [],actor); if (!box.length || phase !== 'in'||busyReports.current) return;
+    busyReports.current=true;
+    const remove=(b:Any)=>ls.set('sora_outbox',ls.get('sora_outbox',[],actor).filter((x:Any)=>x.client_id!==b.client_id),actor);
+    try{
     for (const b of box) {
       if(OP_ACTOR!==actor)return;
-      try { const p = { ...b }; if (p._img) { p.photo_id = (await api('upload', { image: p._img, kind: 'report' })).id; delete p._img; } const d = await api('tickets', p); setS(d); say(T('outbox.sent', { no: d.ticket.no })); }
-      catch (e: Any) { if (!e.status||pausedAccess(e)) left.push(b); }
+      if(liveReports.has(actor+':'+b.client_id))continue;
+      try { const p = { ...b }; if (p._img && !p.photo_id) { p.photo_id = (await api('upload', { image: p._img, kind: 'report' })).id; delete p._img;
+        ls.set('sora_outbox',ls.get('sora_outbox',[],actor).map((x:Any)=>x.client_id===b.client_id?p:x),actor);
+      } const d = await api('tickets', p); remove(b);setS(d); say(T('outbox.sent', { no: d.ticket.no })); }
+      catch (e: Any) { if (preserveQueuedWork(e)||OP_ACTOR!==actor)return;remove(b);say(e.message); }
     }
-    if(OP_ACTOR===actor)ls.set('sora_outbox', left);
+    }finally{busyReports.current=false;}
   }, [api, phase]);
   useEffect(() => { if (online && phase === 'in') flush(); }, [online, phase, flush]);
   const logout = async () => { try { await api('logout', {}); } catch {} OP_ACTOR=null;setS(null); setPhase('out'); };
@@ -213,6 +219,7 @@ export default function Home() {
   const runQ = useCallback(async () => {
     const actor=OP_ACTOR;if(!actor)return;
     if (busyQ.current) return; busyQ.current = true;
+    const refreshed=new Set<string>();
     try {
       while (qRef.current.length) {
         if(OP_ACTOR!==actor)return;
@@ -226,11 +233,14 @@ export default function Home() {
           }
           setQs({ msg: n ? T('q.save2') : T('q.save') });
           const t = sRef.current?.tickets.find((x: Any) => x.id === it.tid);
-          const d = await api(`tickets/${it.tid}/action`, { action: it.action, version: t?.version, ...it.extra });
+          const d = await api(`tickets/${it.tid}/action`, { action: it.action, version: t?.version, ...it.extra,request_id:it.qid });
           saveQ(qRef.current.slice(1)); sRef.current = d; setS(d); // النسخة الأحدث للإجراء اللي بعده
         } catch (e: Any) {
-          if(pausedAccess(e)||OP_ACTOR!==actor)return; // Keep the owner's queued work for a valid session.
-          if (!e.status) { setQs({ msg: T('q.offline') }); return; }
+          if(OP_ACTOR!==actor||losesOperationalAccess(e))return;
+          if (retryableOperationalFailure(e)) { setQs({ msg: e.status?e.message:T('q.offline') }); return; }
+          if((e.status===428||e.status===409&&e.code==='err.conflict')&&!refreshed.has(it.qid)){
+            refreshed.add(it.qid);try{const fresh=await api('state');sRef.current=fresh;setS(fresh);continue;}catch{return;}
+          }
           saveQ(qRef.current.slice(1)); setQs({ err: e.message, item: it });
           try { setS(await api('state')); } catch {}
         }
@@ -240,7 +250,7 @@ export default function Home() {
   }, [api]);
   const enqueue = useCallback((it: Omit<QItem, 'qid' | 'at' | 'by'>) => { saveQ([...qRef.current, { ...it, qid: qid(), at: Date.now(), by: sRef.current?.me?.id }]); setQs(null); runQ(); if (navigator.vibrate) navigator.vibrate(15); }, [runQ]);
   useEffect(() => { if (online && phase === 'in' && q.length) runQ(); }, [online, phase, runQ]); // eslint-disable-line
-  useEffect(() => { if (phase !== 'in') return; const i = setInterval(() => { if (qRef.current.length && navigator.onLine) runQ(); }, 10000); return () => clearInterval(i); }, [phase, runQ]);
+  useEffect(() => { if (phase !== 'in') return; const i = setInterval(() => { if(navigator.onLine){if(qRef.current.length)runQ();flush();} }, 10000); return () => clearInterval(i); }, [phase, runQ,flush]);
   const SV = useMemo(() => overlay(S, q), [S, q]);
   // اللغة: من الحساب بعد الدخول، وقبله من الجهاز (آخر لغة اختارها) أو لغة الجوال
   const devLang = () => { const x = ls.get('sora_lang', null); if (hasLang(x)) return x; const n = (typeof navigator !== 'undefined' ? navigator.language || '' : '').slice(0, 2).toLowerCase(); return hasLang(n === 'fi' ? 'tl' : n) ? (n === 'fi' ? 'tl' : n) : SOURCE; };
@@ -637,20 +647,22 @@ function Wizard({ S, setS, api, say, start, close, again, openT }: Any) {
   const send = async (iss = issue) => {
     if (busy) return; setBusy(true);
     const payload: Any = { place_id: place, category_id: cat, issue: iss, desc: desc.trim(), priority: prio, client_id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
-    const box = () => ls.get('sora_outbox', []) as Any[]; const drop = () => ls.set('sora_outbox', box().filter((b: Any) => b.client_id !== payload.client_id));
-    ls.set('sora_outbox', [...box(), { ...payload, _img: img || undefined, _live: true }]); recent.push('place', place); recent.push('cat', cat);
+    const actor=OP_ACTOR;const box = () => ls.get('sora_outbox', [],actor) as Any[]; const drop = () => ls.set('sora_outbox', box().filter((b: Any) => b.client_id !== payload.client_id),actor);
+    liveReports.add(actor+':'+payload.client_id);
+    ls.set('sora_outbox', [...box(), { ...payload, _img: img || undefined }],actor); recent.push('place', place); recent.push('cat', cat);
     setDone({ pending: true, issue: iss === 'أخرى' ? desc.split('\n')[0] : iss, tech: '', cid: payload.client_id }); // د20: ما نخمّن الفني قبل رد الخادم
     if (navigator.vibrate) navigator.vibrate(20);
     try {
       let noPhoto = false; // د18 (UX v11-1): لو التخزين موقوف، البلاغ ما يضيع: ينرسل بدون صورة ونقوله
       if (img) { try { payload.photo_id = (await api('upload', { image: img, kind: 'report' })).id; } catch (e: Any) { if (e.code !== 'err.uploadOff') throw e; noPhoto = true; } }
+      if(payload.photo_id)ls.set('sora_outbox',box().map((x:Any)=>x.client_id===payload.client_id?{...x,photo_id:payload.photo_id,_img:undefined}:x),actor);
       const d = await api('tickets', payload); drop(); setS(d); if (noPhoto) say(T('up.noPhoto'));
       setDone((o: Any) => ({ ...o, pending: false, no: d.ticket.no, id: d.ticket.id, tech: d.ticket.tech_id ? d.ticket.tech_name || (d.users || []).find((x: Any) => x.id === d.ticket.tech_id)?.name || '' : '', issue: d.ticket.issue })); // د20 (v13-1): اسم الفني من رد الخادم نفسه (L كانت قديمة فيطلع «المسؤول يحدد» مع إن الإسناد تم)
     } catch (e: Any) {
-      if (!e.status) setDone((o: Any) => ({ ...o, pending: false, offline: true }));
+      if (preserveQueuedWork(e)) setDone((o: Any) => ({ ...o, pending: false, offline: true }));
       else { drop(); setDone(null); say(e.message); }
     }
-    setBusy(false);
+    liveReports.delete(actor+':'+payload.client_id);setBusy(false);
   };
   const back = () => { if (dup) return setDup(null); if (step === 'review') return setStep('issue'); if (step === 'issue') return setStep('cat'); if (step === 'cat' && !start.place_id) return setStep('place'); close(); };
   const title = T('wiz.' + step);

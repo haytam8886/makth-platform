@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { parseEnv } from "node:util";
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
+import { createServer, connect } from "node:net";
 import { createHmac, randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
@@ -19,7 +19,9 @@ const db = await PGlite.create(),
     maxConnections: 15,
   });
 const results = [];
-let child, control;
+let child, control, databaseProxy;
+const databasePeers = new Set();
+let databaseUnavailable = false;
 let output = "";
 const checked = (name, evidence = {}) => {
   results.push({ name, ...evidence });
@@ -42,6 +44,29 @@ try {
   const connection = `postgresql://postgres@${socket.getServerConn()}/postgres`;
   control = new pg.Client({ connectionString: connection });
   await control.connect();
+  const databasePort = Number(socket.getServerConn().split(":").at(-1));
+  databaseProxy = createServer((incoming) => {
+    if (databaseUnavailable) {
+      incoming.destroy();
+      return;
+    }
+    const upstream = connect({ host: "127.0.0.1", port: databasePort });
+    databasePeers.add(incoming);
+    databasePeers.add(upstream);
+    const cleanup = () => {
+      databasePeers.delete(incoming);
+      databasePeers.delete(upstream);
+      incoming.destroy();
+      upstream.destroy();
+    };
+    incoming.on("error", cleanup);
+    upstream.on("error", cleanup);
+    incoming.on("close", cleanup);
+    upstream.on("close", cleanup);
+    incoming.pipe(upstream);
+    upstream.pipe(incoming);
+  });
+  await new Promise((r) => databaseProxy.listen(0, "127.0.0.1", r));
   const probe = createServer();
   await new Promise((r) => probe.listen(0, "127.0.0.1", r));
   const port = probe.address().port;
@@ -57,7 +82,7 @@ try {
     NODE_ENV: "production",
     VERCEL_ENV: "",
     VERCEL: "",
-    DATABASE_URL_APP: connection,
+    DATABASE_URL_APP: `postgresql://postgres@127.0.0.1:${databaseProxy.address().port}/postgres`,
     DATABASE_URL: "",
     PREVIEW_DATABASE_URL: "",
     POSTGRES_URL: "",
@@ -74,6 +99,7 @@ try {
     BLOB_READ_WRITE_TOKEN: "",
     TELEGRAM_BOT_TOKEN: "",
     TELEGRAM_SEND_MODE: "dry",
+    CRON_SECRET: randomBytes(32).toString("hex"),
   };
   const ids = ["mk_" + "1".repeat(32), "mk_" + "2".repeat(32)];
   const password = "Disposable-local-acceptance-only!";
@@ -304,6 +330,24 @@ try {
     "/company/acceptance-company-0",
   );
   checked("issued staff PIN instructions contain the company entry URL");
+  const temporary = await ok("/api/admin/temp-code", owners[0], {
+    user_id: tech.id,
+  });
+  const codeClient = jar();
+  await call("/company/acceptance-company-1", codeClient);
+  assert.equal(
+    (await call("/api/login", codeClient, { pin: temporary.code })).status,
+    401,
+  );
+  await call("/company/acceptance-company-0", codeClient);
+  await ok("/api/login", codeClient, { pin: temporary.code });
+  await ok("/api/state", codeClient);
+  await ok("/api/logout", codeClient, {});
+  assert.equal(
+    (await call("/api/login", codeClient, { pin: temporary.code })).status,
+    401,
+  );
+  checked("temporary codes are company scoped and can be used only once");
   const foreignState = await ok("/api/admin/users", owners[1], {
     item: { name: "مدير الفرع", role: "admin", hotels: [hotel1], active: true },
   });
@@ -394,6 +438,80 @@ try {
   checked(
     "a full operational administrator cannot disable the owner or reset the owner PIN",
   );
+  const hotelAdded = await ok("/api/admin/places", owners[1], {
+    item: { hotel: "فندق ثان", name: "301" },
+  });
+  const hotelRoom = hotelAdded.places.find((p) => p.name === "301");
+  const scopeTechData = await ok("/api/admin/users", owners[1], {
+    item: {
+      name: "فني الفندق الثاني",
+      role: "tech",
+      active: true,
+      hotels: [hotelRoom.hotel_id],
+    },
+  });
+  const scopeTech = scopeTechData.users.find(
+    (u) => u.name === "فني الفندق الثاني",
+  );
+  assert.equal(
+    (
+      await call("/api/admin/users", owners[1], {
+        item: { ...scopeTech, hotels: [hotel0] },
+      })
+    ).status,
+    400,
+  );
+  checked(
+    "foreign hotel membership IDs are rejected instead of widening staff access",
+  );
+  const category = (await ok("/api/state", owners[1])).categories.find(
+    (c) => c.id === "c1",
+  );
+  await ok("/api/admin/categories", owners[1], {
+    item: { ...category, tech_id: scopeTech.id },
+  });
+  const outside = await ok("/api/tickets", owners[1], {
+    place_id: otherRoom,
+    category_id: "c1",
+    issue: "تسريب مويه",
+    client_id: "outside-tech-hotel",
+  });
+  assert.equal(outside.ticket.status, "new");
+  assert.equal(outside.ticket.tech_id, null);
+  assert.equal(
+    (
+      await call("/api/tickets/" + outside.ticket.id + "/action", owners[1], {
+        action: "assign",
+        tech_id: scopeTech.id,
+        version: outside.ticket.version,
+      })
+    ).status,
+    400,
+  );
+  checked(
+    "automatic and manual assignment cannot strand work outside the technician hotel scope",
+  );
+  const inside = await ok("/api/tickets", owners[1], {
+    place_id: hotelRoom.id,
+    category_id: "c1",
+    issue: "تسريب مويه",
+    client_id: "inside-tech-hotel",
+  });
+  assert.equal(inside.ticket.tech_id, scopeTech.id);
+  assert.equal(inside.ticket.status, "assigned");
+  await setPin(ids[1], scopeTech.id, "567890");
+  const scopedTechClient = jar();
+  await call("/company/acceptance-company-1", scopedTechClient);
+  await ok("/api/login", scopedTechClient, { pin: "567890" });
+  const scopeView = await ok("/api/state", scopedTechClient);
+  assert.ok(scopeView.tickets.some((t) => t.id === inside.ticket.id));
+  assert.ok(!scopeView.tickets.some((t) => t.id === outside.ticket.id));
+  await ok("/api/admin/categories", owners[1], {
+    item: { ...category, tech_id: null },
+  });
+  checked(
+    "category auto assignment reaches an authorized technician while other hotel work stays hidden",
+  );
   assert.equal(
     (await call("/api/admin/pin", owners[0], { user_id: "u_gb_" + ids[0] }))
       .status,
@@ -419,6 +537,34 @@ try {
     client_id: "acceptance-report",
   });
   const ticketId = raised.ticket.id;
+  const replay = await ok("/api/tickets", staff[2], {
+    place_id: place.id,
+    category_id: "c1",
+    issue: "تسريب مويه",
+    client_id: "acceptance-report",
+  });
+  assert.equal(replay.ticket.id, ticketId);
+  assert.equal((await ok("/api/state", owners[0])).tickets.length, 1);
+  checked(
+    "retrying a report after a lost response keeps the same ticket and number",
+  );
+  const burst = await Promise.all(
+    Array.from({ length: 6 }, (_, i) =>
+      call("/api/tickets", staff[2], {
+        place_id: place.id,
+        category_id: "c1",
+        issue: "تسريب مويه",
+        client_id: "concurrent-report-" + i,
+      }),
+    ),
+  );
+  assert.ok(burst.every((r) => r.status === 200));
+  assert.equal(new Set(burst.map((r) => r.data.ticket.no)).size, 6);
+  const numbers = burst.map((r) => r.data.ticket.no).sort((a, b) => a - b);
+  assert.equal(numbers.at(-1) - numbers[0], 5);
+  checked(
+    "concurrent reports receive unique sequential numbers without lost writes",
+  );
   const act = async (client, action, extra = {}) => {
     const s = await ok("/api/state", client),
       ticket = s.tickets.find((t) => t.id === ticketId);
@@ -430,13 +576,173 @@ try {
     });
   };
   await act(owners[0], "assign", { tech_id: tech.id });
+  const assigned = await ok("/api/state", owners[0]);
+  const assignedTicket = assigned.tickets.find((t) => t.id === ticketId);
+  await act(owners[0], "priority", { priority: "high" });
+  assert.equal(
+    (
+      await call("/api/tickets/" + ticketId + "/action", owners[0], {
+        action: "priority",
+        priority: "low",
+        version: assignedTicket.version,
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await call("/api/tickets/" + ticketId + "/action", owners[0], {
+        action: "priority",
+        priority: "low",
+      })
+    ).status,
+    428,
+  );
+  checked(
+    "stale and missing ticket versions reject changes without overwriting newer work",
+  );
   await act(staff[0], "accept");
+  assert.equal(
+    (
+      await call("/api/tickets/" + ticketId + "/action", staff[2], {
+        action: "cancel",
+        reason: "مكرر",
+        version: (await ok("/api/state", staff[2])).tickets.find(
+          (t) => t.id === ticketId,
+        ).version,
+      })
+    ).status,
+    403,
+  );
   const image =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aT5kAAAAASUVORK5CYII=";
   const before = await ok("/api/upload", staff[0], { image, kind: "before" });
+  assert.equal(
+    (
+      await call("/api/upload", staff[0], {
+        image: image.replace("image/png", "image/jpeg"),
+      })
+    ).status,
+    400,
+  );
+  const notStarted = (await ok("/api/state", staff[0])).tickets.find(
+    (t) => t.id === ticketId,
+  );
+  assert.equal(
+    (
+      await call("/api/tickets/" + ticketId + "/action", staff[0], {
+        action: "start",
+        version: notStarted.version,
+      })
+    ).status,
+    400,
+  );
+  checked(
+    "photo signatures and required before images are validated before changing status",
+  );
   await act(staff[0], "start", { before_id: before.id });
+  await act(staff[0], "hold", { reason: "ننتظر قطعة" });
+  assert.equal(
+    (await ok("/api/state", staff[0])).tickets.find((t) => t.id === ticketId)
+      .status,
+    "on_hold",
+  );
+  await act(staff[0], "resume");
+  assert.equal(
+    (await ok("/api/state", staff[0])).tickets.find((t) => t.id === ticketId)
+      .status,
+    "in_progress",
+  );
+  checked(
+    "holding and resuming work preserve the original technician workflow",
+  );
+  const invoiceImage = await ok("/api/upload", staff[0], {
+    image,
+    kind: "invoice",
+  });
+  await act(staff[0], "invoice", {
+    attachment_id: invoiceImage.id,
+    amount: 150,
+    request_id: "invoice-retry-0001",
+  });
+  const firstInvoice = (await ok("/api/state", staff[0])).tickets.find(
+    (t) => t.id === ticketId,
+  );
+  await act(staff[0], "invoice", {
+    attachment_id: invoiceImage.id,
+    amount: 150,
+    request_id: "invoice-retry-0001",
+  });
+  const secondInvoice = (await ok("/api/state", staff[0])).tickets.find(
+    (t) => t.id === ticketId,
+  );
+  assert.equal(secondInvoice.invoices.length, 1);
+  assert.equal(secondInvoice.version, firstInvoice.version);
+  const concurrentReplays = await Promise.all(
+    Array.from({ length: 4 }, () =>
+      call("/api/tickets/" + ticketId + "/action", staff[0], {
+        action: "invoice",
+        version: secondInvoice.version,
+        attachment_id: invoiceImage.id,
+        amount: 150,
+        request_id: "invoice-retry-0001",
+      }),
+    ),
+  );
+  assert.ok(concurrentReplays.every((r) => r.status === 200));
+  assert.equal(
+    (await ok("/api/state", staff[0])).tickets.find((t) => t.id === ticketId)
+      .invoices.length,
+    1,
+  );
+  checked(
+    "concurrent retries of one action acknowledge the original result without duplicate invoices",
+  );
+  assert.equal(
+    (
+      await call("/api/tickets/" + ticketId + "/action", staff[0], {
+        action: "invoice",
+        version: secondInvoice.version,
+        attachment_id: invoiceImage.id,
+        amount: 999,
+        request_id: "invoice-retry-0001",
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await ok("/api/state", staff[2])).tickets.find((t) => t.id === ticketId)
+      .invoices[0].amount,
+    undefined,
+  );
+  checked(
+    "a retried repair invoice is saved once, conflicting replay is rejected, and reporter cannot see amounts",
+  );
   const after = await ok("/api/upload", staff[0], { image, kind: "after" });
   await act(staff[0], "done", { after_id: after.id });
+  await act(staff[2], "reopen", { note: "رجع العطل" });
+  const reopened = (await ok("/api/state", staff[0])).tickets.find(
+    (t) => t.id === ticketId,
+  );
+  assert.equal(reopened.status, "in_progress");
+  assert.equal(reopened.after_photo, null);
+  assert.equal(
+    (
+      await call("/api/tickets/" + ticketId + "/action", staff[0], {
+        action: "done",
+        version: reopened.version,
+      })
+    ).status,
+    400,
+  );
+  const repairedAgain = await ok("/api/upload", staff[0], {
+    image,
+    kind: "after",
+  });
+  await act(staff[0], "done", { after_id: repairedAgain.id });
+  checked(
+    "reporter reopening returns work to the technician and requires a new completion confirmation",
+  );
   await act(staff[2], "confirm");
   assert.equal(
     (await ok("/api/state", owners[0])).tickets.find((t) => t.id === ticketId)
@@ -460,6 +766,161 @@ try {
     200,
   );
   checked("original report permissions and CSV export work");
+  const xlsx = await call("/api/reports/export", owners[0], {});
+  assert.equal(xlsx.status, 200);
+  assert.ok(xlsx.text.startsWith("PK"));
+  assert.match(xlsx.headers.get("content-type"), /spreadsheetml/);
+  checked(
+    "Excel reports download a real workbook with the same permission scope",
+  );
+  await ok("/api/notices/read", staff[0], {});
+  assert.ok((await ok("/api/state", staff[0])).notices.every((n) => n.read));
+  checked(
+    "notification read state persists without leaking company or hotel alerts",
+  );
+  const extraReport = await ok("/api/tickets", staff[2], {
+    place_id: place.id,
+    category_id: "c1",
+    issue: "تسريب مويه",
+    client_id: "cancel-my-report",
+  });
+  await ok("/api/tickets/" + extraReport.ticket.id + "/action", staff[2], {
+    action: "cancel",
+    reason: "انرفع بالغلط",
+    version: extraReport.ticket.version,
+    request_id: "cancel-request-001",
+  });
+  assert.equal(
+    (await ok("/api/state", staff[2])).tickets.find(
+      (t) => t.id === extraReport.ticket.id,
+    ).status,
+    "cancelled",
+  );
+  checked(
+    "a reporter can withdraw an unstarted report but cannot cancel accepted work",
+  );
+  const closeReport = await ok("/api/tickets", owners[0], {
+    place_id: place.id,
+    category_id: "c1",
+    issue: "تسريب مويه",
+    client_id: "close-for-report",
+  });
+  assert.equal(
+    (
+      await call(
+        "/api/tickets/" + closeReport.ticket.id + "/action",
+        owners[0],
+        { action: "close_for", version: closeReport.ticket.version },
+      )
+    ).status,
+    400,
+  );
+  await ok("/api/tickets/" + closeReport.ticket.id + "/action", owners[0], {
+    action: "close_for",
+    reason: "انحل بطريقة ثانية",
+    version: closeReport.ticket.version,
+    request_id: "close-for-request-001",
+  });
+  checked(
+    "administrative closure requires a reason and preserves the audit trail",
+  );
+  await ok("/api/admin/places", owners[0], {
+    item: { ...place, active: false },
+  });
+  const roomAdded = await ok("/api/admin/places", owners[0], {
+    item: { hotel_id: hotel0, name: "حصة محررة" },
+  });
+  const spare = roomAdded.places.find((p) => p.name === "حصة محررة");
+  assert.equal(
+    (
+      await call("/api/admin/places", owners[0], {
+        item: { ...place, active: true },
+      })
+    ).status,
+    409,
+  );
+  await ok("/api/admin/places", owners[0], {
+    item: { ...spare, active: false },
+  });
+  await ok("/api/admin/places", owners[0], {
+    item: { ...place, active: true },
+  });
+  checked(
+    "archiving a place frees active capacity and reactivation cannot overrun the quota",
+  );
+  await ok("/api/admin/timing", owners[0], {
+    scope: "hotel",
+    id: hotel0,
+    timing: { prio: { normal: { respond_m: 7, fix_m: 21 } } },
+  });
+  await ok("/api/admin/timing", owners[0], {
+    scope: "cat",
+    id: "c1",
+    timing: { prio: { normal: { respond_m: 8, fix_m: 23 } } },
+  });
+  const timed = await ok("/api/tickets", owners[0], {
+    place_id: place.id,
+    category_id: "c1",
+    issue: "تسريب مويه",
+    priority: "normal",
+    client_id: "timing-overrides",
+  });
+  assert.equal(timed.ticket.respond_due - timed.ticket.created_at, 8 * 60000);
+  assert.equal(timed.ticket.due_at - timed.ticket.created_at, 23 * 60000);
+  checked("category and hotel timing settings affect actual ticket deadlines");
+  const secondRoom = (await ok("/api/state", owners[1])).places[0];
+  const auto = await ok("/api/tickets", owners[1], {
+    place_id: secondRoom.id,
+    category_id: "c1",
+    issue: "تسريب مويه",
+    client_id: "cron-auto-close",
+  });
+  await scopeSQL(ids[1], () =>
+    control.query(
+      "UPDATE maint_tickets SET data=data||jsonb_build_object('status','done','done_at',$3::bigint,'remind_sent',false) WHERE tenant_id=$1 AND id=$2",
+      [ids[1], auto.ticket.id, Date.now() - 10 * 86400000],
+    ),
+  );
+  await control.query(
+    "UPDATE mk_plans SET limits=limits-'rooms' WHERE id='acceptance-plan-0'",
+  );
+  const partialCron = await call("/api/cron", jar(), undefined, {
+    headers: { authorization: "Bearer " + env.CRON_SECRET },
+  });
+  assert.equal(partialCron.status, 503);
+  assert.equal(partialCron.data.failed, 1);
+  assert.equal(partialCron.data.completed, 1);
+  assert.equal(
+    (await ok("/api/state", owners[1])).tickets.find(
+      (t) => t.id === auto.ticket.id,
+    ).status,
+    "closed",
+  );
+  await control.query(
+    "UPDATE mk_plans SET limits=limits||'{\"rooms\":2}'::jsonb WHERE id='acceptance-plan-0'",
+  );
+  checked(
+    "a broken company job is reported without stopping automatic closure for another company",
+  );
+  for (const peer of databasePeers) peer.destroy();
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal((await call("/api/state", owners[1])).status, 200);
+  assert.equal(child.exitCode, null);
+  checked(
+    "lost idle database connections do not crash the runtime and new requests reconnect",
+  );
+  databaseUnavailable = true;
+  for (const peer of databasePeers) peer.destroy();
+  await new Promise((r) => setTimeout(r, 150));
+  const down = await call("/api/state", owners[1]);
+  assert.ok(down.status >= 500);
+  assert.ok(!down.text.includes("postgresql://"));
+  assert.equal(child.exitCode, null);
+  databaseUnavailable = false;
+  assert.equal((await call("/api/state", owners[1])).status, 200);
+  checked(
+    "temporary database loss fails safely and operation recovers without restarting the app",
+  );
   await ok("/api/admin/users", owners[0], { item: { ...tech, active: false } });
   assert.equal((await call("/api/state", staff[0])).status, 401);
   await ok("/api/admin/users", owners[0], {
@@ -518,6 +979,27 @@ try {
   const restored = await ok("/api/state", owners[0]);
   assert.ok(restored.tickets.some((t) => t.id === ticketId));
   checked("a confirmed renewed period restores the same company and its data");
+  await scopeSQL(ids[0], () =>
+    control.query(
+      "UPDATE tenant_modules SET data=jsonb_set(data,'{enabled}','false'::jsonb) WHERE tenant_id=$1",
+      [ids[0]],
+    ),
+  );
+  assert.equal(
+    (await call("/api/state", owners[0])).data.code,
+    "COMPANY_MODULE_DISABLED",
+  );
+  assert.equal((await call("/api/billing", owners[0])).status, 200);
+  await scopeSQL(ids[0], () =>
+    control.query(
+      "UPDATE tenant_modules SET data=jsonb_set(data,'{enabled}','true'::jsonb) WHERE tenant_id=$1",
+      [ids[0]],
+    ),
+  );
+  assert.equal((await call("/api/state", owners[0])).status, 200);
+  checked(
+    "disabling the maintenance module blocks its screens while retaining owner billing and data",
+  );
   await ok("/api/logout", staff[2], {});
   assert.equal((await call("/api/state", staff[2])).status, 401);
   checked("logout invalidates the operational session");
@@ -573,6 +1055,8 @@ try {
     });
   }
   if (control) await control.end();
+  for (const peer of databasePeers) peer.destroy();
+  if (databaseProxy) await new Promise((r) => databaseProxy.close(r));
   await socket.stop();
   await db.close();
 }

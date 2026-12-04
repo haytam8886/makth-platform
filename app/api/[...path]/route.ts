@@ -12,7 +12,7 @@ import type { DB } from '@/src/modules/maintenance/types';
 import { initDoc, seedCatalog, ensureDefaults } from '@/src/modules/maintenance/seed';
 import { t as tr, hasLang, SOURCE } from '@/src/platform/i18n';
 import { validTiming, setTiming, blobInventory, noticesCleanup } from '@/src/modules/maintenance/admin';
-import { view, createTicket, act, tgCallback, adminCatalog, moduleOn, hotelScope, ApiError } from '@/src/modules/maintenance/api';
+import { view, tgCallback, adminCatalog, moduleOn, hotelScope, ApiError } from '@/src/modules/maintenance/api';
 import { housekeeping, capNotices } from '@/src/modules/maintenance/logic';
 import { exportCsv, exportXlsx } from '@/src/modules/maintenance/export';
 import { legacyBackup, legacyDeletePublic, legacyCheckPublic } from '@/src/modules/maintenance/legacy';
@@ -22,6 +22,8 @@ import {COMPANY_COOKIE,companyScope,isSystemOperator} from '@/src/operations/sco
 import {operationalError} from '@/src/operations/errors';
 import {revokeOperationalSession,protectOwnerOperator,companyStaffPath} from '@/src/operations/company';
 import {assertSameOrigin} from '@/src/saas/http';
+import {operationalTicketAction} from '@/src/operations/ticket-command';
+import {createOperationalTicket} from '@/src/operations/ticket-create';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -331,8 +333,14 @@ async function handle(req: NextRequest, path: string[]) {
   if (route === 'cron' && method === 'GET') {
     if (!cronAuthOk(req.headers.get('authorization'))) return err('no', 401); // د19: 401 بدون السر (كان 403)
     const ts = await listTenants(); const clean = await jobCleanup(/vercel-cron/i.test(req.headers.get('user-agent') || '') ? 'vercel-cron' : 'cron').catch((e) => ({ error: String(e?.message || e) })); // ن10-1: تنظيف يومي + سجل
-    for (const tn of ts) { await tx(init, (db: DB) => { const a = ensureDefaults(db); return housekeeping(db) || a ? undefined : NOOP; }, tn); await deliver(init, tn); }
-    return j({ ok: true, tenants: ts.length, clean });
+    let completed=0,skipped=0,failed=0;
+    for (const tn of ts) { try{
+      await tx(init, (db: DB) => { const a = ensureDefaults(db); return housekeeping(db) || a ? undefined : NOOP; }, tn); await deliver(init, tn);completed++;
+    }catch(e){const failure=operationalError(e);
+      if(failure&&['COMPANY_BLOCKED','SUBSCRIPTION_REQUIRED','COMPANY_NOT_PROVISIONED'].includes(failure.code))skipped++;
+      else {failed++;console.error('[makth-operations] scheduled company job failed',tn,failure?.code||'operation_failed');}
+    }}
+    return NextResponse.json({ ok:failed===0, tenants:ts.length,completed,skipped,failed,clean },{status:failed?503:200,headers:{'cache-control':'no-store'}});
   }
 
   // أ1: جسر النزلاء — قسم عام قبل فحص الجلسة (مثل tg/webhook). مطفي افتراضيًا.
@@ -353,7 +361,7 @@ async function handle(req: NextRequest, path: string[]) {
   const expectedActor=T+':'+me0.id,requestActor=req.headers.get('x-makth-actor');
   if((requestActor&&requestActor!==expectedActor)||(method==='POST'&&requestActor!==expectedActor))return err('تغير حساب الجلسة. حدّث الصفحة قبل المتابعة.',409,'ACTOR_CHANGED');
   const context={companyId:T,userId:me0.id};
-  if (!moduleOn(db0, T)) return err('غير متاح', 403);
+  if (!moduleOn(db0, T)) return err('خدمة الصيانة غير متاحة للشركة. تواصل مع مالك الشركة.',403,'COMPANY_MODULE_DISABLED');
   // فحص المواعيد الكسول (cron المجاني مرة باليوم): مرة بالدقيقة لكل tenant كحد أقصى، بعد الرد
   const hk = (g.__hkAt ||= {} as Record<string, number>);
   if (Date.now() - (hk[T] || 0) > 60000) { hk[T] = Date.now(); after(async () => { try { await tx(init, (db: DB) => { const a = ensureDefaults(db); const tn = db.tenants.find((x) => x.id === T) as any; const now = Date.now(); if (tn && now - (+tn.settings?.hk_at || 0) < 60000) return a ? undefined : NOOP; if (tn) tn.settings = { ...(tn.settings || {}), hk_at: now }; housekeeping(db); }, T); await deliver(init, T); } catch (e: any) { console.warn('[sla]', e?.message); } }); }
@@ -370,6 +378,11 @@ async function handle(req: NextRequest, path: string[]) {
   }
   if (method !== 'POST') return err('غير موجود', 404);
   const b = await body(req);
+  const currentOperator=(db:DB)=>{
+    const user=userFromSession(db,ck);if(!user)throw new ApiError('سجّل دخولك',401);
+    if(route.startsWith('admin/')&&(user.role!=='admin'||hotelScope(db,user)!==null&&route!=='admin/outbox'))throw new ApiError('للمسؤول العام فقط',403);
+    return user;
+  };
 
   if (route === 'upload') {
     if (ipLimited(req, 'up', 60, 600000)) return err('محاولات كثيرة', 429);
@@ -380,13 +393,13 @@ async function handle(req: NextRequest, path: string[]) {
     }
     const id = rid('att');
     const kind = ['report', 'before', 'after', 'invoice'].includes(b.kind) ? b.kind : 'report';
-    await tx(init, (db: DB) => { db.attachments.push({ id, tenant_id: T, ref_id: null, kind, path: f.path, content_type: f.content_type, uploaded_by: me0.id, at: Date.now() }); }, T, ['attachments']);
+    await tx(init, (db: DB) => { const user=currentOperator(db);db.attachments.push({ id, tenant_id: T, ref_id: null, kind, path: f.path, content_type: f.content_type, uploaded_by:user.id, at: Date.now() }); }, T, ['attachments','users']);
     return j({ id });
   }
 
   // كل الكتابات داخل معاملة بكتابة مشروطة
   const run = async (fn: (db: DB, u: User) => any) => {
-    let res: any; const { doc } = await tx(init, (db: DB) => { const u = db.users.find((x) => x.id === me0.id && x.active)!; if (!u) throw new ApiError('سجّل دخولك', 401); const d = ensureDefaults(db); res = fn(db, u); return res === NOOP && !d ? NOOP : undefined; }, T);
+    let res: any; const { doc } = await tx(init, (db: DB) => { const u=currentOperator(db); const d = ensureDefaults(db); res = fn(db, u); return res === NOOP && !d ? NOOP : undefined; }, T);
     flush(T); const u = doc.users.find((x) => x.id === me0.id)!; return { doc, u, res };
   };
   const full = (doc: DB, u: User, extra: any = {}) => j({ context,...extra, ...view(doc, u), storage: storageMode(), telegram: { enabled: tgEnabled() && !isTestUser(u), bot: tgUsername() }, canReset: devOnly() });
@@ -394,9 +407,9 @@ async function handle(req: NextRequest, path: string[]) {
   // م3-5: tick يمر على حد محفوظ بالقاعدة (tenants.settings.hk_at): مرة بالدقيقة لكل tenant مهما كثرت الطلبات أو الـ instances
   if (route === 'tick') { const { doc, u } = await run((db) => { const tn = db.tenants.find((x) => x.id === T) as any; if (!tn) return NOOP; const now = Date.now(); if (now - (+tn.settings?.hk_at || 0) < 60000) return NOOP; tn.settings = { ...(tn.settings || {}), hk_at: now }; housekeeping(db); }); return full(doc, u); }
   if (route === 'notices/read') { const { doc, u } = await run((db, u) => { let ch = false; db.notifications.forEach((n) => { if (n.user_id === u.id && !n.read) { n.read = true; ch = true; } }); return ch ? undefined : NOOP; }); return full(doc, u); }
-  if (route === 'tickets') { const { doc, u, res } = await run((db, u) => createTicket(db, u, b)); const tk: any = view(doc, u).tickets.find((t: any) => t.id === res.id); const tn = tk?.tech_id ? doc.users.find((x) => x.id === tk.tech_id && x.tenant_id === u.tenant_id)?.name : undefined; return full(doc, u, { ticket: tk ? { ...tk, ...(tn ? { tech_name: tn } : {}) } : tk }); } // د20 (v13-1): اسم الفني اللي انسند له مع الرد
+  if (route === 'tickets') { const { doc, u, res } = await run((db, u) => createOperationalTicket(db, u, b)); const tk: any = view(doc, u).tickets.find((t: any) => t.id === res.id); const tn = tk?.tech_id ? doc.users.find((x) => x.id === tk.tech_id && x.tenant_id === u.tenant_id)?.name : undefined; return full(doc, u, { ticket: tk ? { ...tk, ...(tn ? { tech_name: tn } : {}) } : tk }); } // د20 (v13-1): اسم الفني اللي انسند له مع الرد
   const ta = /^tickets\/(t_[a-z0-9]+)\/action$/.exec(route);
-  if (ta) { const { doc, u } = await run((db, u) => act(db, u, ta[1], b)); return full(doc, u, { ticket: view(doc, u).tickets.find((t: any) => t.id === ta[1]) }); }
+  if (ta) { const { doc, u } = await run((db, u) => operationalTicketAction(db,u,ta[1],b).changed?undefined:NOOP); return full(doc, u, { ticket: view(doc, u).tickets.find((t: any) => t.id === ta[1]) }); }
 
   if (route === 'tg/link') {
     if (!tgEnabled() || !tgUsername()) return err('تلقرام غير مفعّل'); if (isTestUser(me0)) return err('حساب اختبار: تلقرامه وهمي'); // ن7-1: نفس تعريف الدخول
@@ -474,7 +487,8 @@ async function handle(req: NextRequest, path: string[]) {
       const name = String(it.name || '').trim(); if (!name) throw new ApiError('اكتب الاسم');
       const role = ['reporter', 'tech', 'admin'].includes(it.role) ? it.role : 'reporter';
       if (row && row.id === u.id && (role !== 'admin' || it.active === false)) throw new ApiError('ما تقدر تغيّر صلاحيتك أو توقف حسابك');
-      const hotels: (string | null)[] = Array.isArray(it.hotels) && it.hotels.length ? it.hotels.filter((h: any) => h === null || db.hotels.some((x) => x.id === h && x.tenant_id === T)) : [null];
+      if(it.hotels!==undefined&&(!Array.isArray(it.hotels)||it.hotels.some((h:any)=>h!==null&&!db.hotels.some(x=>x.id===h&&x.tenant_id===T))))throw new ApiError('اختر فنادق موجودة داخل الشركة فقط.',400);
+      const hotels: (string | null)[] = Array.isArray(it.hotels) && it.hotels.length ? it.hotels : [null];
       let target = row;
       if (!target) { target = { id: rid('u'), tenant_id: T, name, title: '', role, session_v: 1, tg_chat_id: null, active: true, ...(u.test || isTestUser({ id: '', name, test: false }) ? { test: true } : {}) }; db.users.push(target); } // د13: اسم اختبار/(مثال) = test من أول ما ينضاف
       target.name = name; target.title = String(it.title || '').trim().slice(0, 60); target.role = role; if (it.lang === null || it.lang === '') target.lang = null; else if (hasLang(String(it.lang || ''))) target.lang = it.lang; if (typeof it.active === 'boolean') { if (!it.active && target.active) target.session_v++; target.active = it.active; }

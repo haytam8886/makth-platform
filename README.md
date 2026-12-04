@@ -47,7 +47,8 @@ pnpm dev
 ## التوثيق
 
 - [النطاق المعتمد وعدم تعديل التطبيق](docs/APPLICATION_SCOPE.md)
-- [التحقق الحالي](docs/VERIFICATION.md)
+- [التحقق الحالي](docs/OPERATIONAL_VERIFICATION.md)
+- [مراجعة العمليات والانقطاع والتزامن](docs/OPERATIONAL_REVIEW.md)
 - [البنية](docs/ARCHITECTURE.md)
 - [دليل الإدارة](docs/ADMIN_GUIDE.md)
 - [استكمال العملاء والشركات والتقارير](docs/ADMIN_COMPLETION.md)
