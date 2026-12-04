@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { api } from "./client";
+import { usePlatform, reportDefaults } from "./PlatformContext";
 import {
   date,
   Empty,
@@ -729,8 +730,8 @@ export function Plans({
             تفعيل الباقة بعد إنشاء المنتج المتكرر والتحقق منه في StreamPay
           </label>
           <p className="mka-note">
-            مدة التجربة تُحدد في ملف الشركة، وافتراضيها 14 يومًا. حدود الباقات هنا
-            لا تغيّر إعدادات تطبيق الصيانة الأصلي.
+            مدة التجربة تُحدد في ملف الشركة، وافتراضي الشركات الجديدة في إعدادات
+            المنصة. حدود الباقات هنا لا تغيّر إعدادات تطبيق الصيانة الأصلي.
           </p>
           <button className="mk-button" disabled={busy}>
             حفظ إصدار الباقة
@@ -742,10 +743,13 @@ export function Plans({
 }
 
 export function Reports({ revision }: { revision: number }) {
-  const [period, setPeriod] = useState({
-    from: new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10),
-    to: new Date().toISOString().slice(0, 10),
-  });
+  const { settings } = usePlatform();
+  const [selection, setPeriod] = useState<{ from: string; to: string } | null>(
+    null,
+  );
+  const period =
+    selection ||
+    reportDefaults(settings.reportRangeDays, settings.reportTimeZone);
   const path = "/api/platform/reports?" + new URLSearchParams(period);
   const { data, error } = useResource(path, revision);
   return (
@@ -794,6 +798,7 @@ export function Reports({ revision }: { revision: number }) {
       </div>
       <form
         className="mka-filter"
+        key={settings.reportRangeDays + settings.reportTimeZone}
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
@@ -817,8 +822,9 @@ export function Reports({ revision }: { revision: number }) {
         <button className="mk-button secondary">عرض التقرير</button>
       </form>
       <p className="mka-note">
-        الفترة حسب تاريخ إصدار الفاتورة بتوقيت UTC. المسدد المؤكد يُحسب من
-        الفواتير المكتملة التي لا تحتاج مراجعة، ولا يُحسب من أعداد الشركات أو
+        الفترة حسب تاريخ إصدار الفاتورة بتوقيت{" "}
+        {data?.period.timezone || settings.reportTimeZone}. المسدد المؤكد يُحسب
+        من الفواتير المكتملة التي لا تحتاج مراجعة، ولا يُحسب من أعداد الشركات أو
         أسعار الباقات.
       </p>
       {!data ? (
@@ -862,7 +868,11 @@ export function Reports({ revision }: { revision: number }) {
           )}
           <h3 className="mka-section-gap">التوزيع اليومي للفواتير</h3>
           <Table
-            head={["التاريخ UTC", "عدد الفواتير", "المسدد المؤكد"]}
+            head={[
+              "التاريخ — " + data.period.timezone,
+              "عدد الفواتير",
+              "المسدد المؤكد",
+            ]}
             rows={data.daily.map((d: Row) => [
               d.day,
               d.invoices,

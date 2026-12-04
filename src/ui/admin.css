@@ -278,6 +278,62 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.mk .mks-tabs {
+  flex-wrap: wrap;
+  margin-block: 22px 30px;
+  gap: 8px;
+}
+.mk .mks-tabs button {
+  min-height: 44px;
+  white-space: normal;
+}
+.mk .mks-effect {
+  display: block;
+  font-weight: 400;
+  color: var(--muted, #51695f);
+  line-height: 1.8;
+  font-size: 13px;
+  margin-block-start: 5px;
+}
+.mk .mks-toggle {
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 12px;
+}
+.mk .mks-toggle input {
+  margin-block-start: 6px;
+  accent-color: #183f35;
+}
+.mk .mks-secret {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-block: 12px;
+}
+.mk .mks-secret small {
+  color: #51695f;
+  line-height: 1.8;
+}
+.mk .mks-secret input {
+  font-family: inherit;
+}
+.mk .mks-save {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-block-start: 24px;
+  padding-block-start: 20px;
+  border-block-start: 1px solid #d5ded7;
+}
+.mk .mks-save span {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #51695f;
+}
+.mk .mks-save .mk-button {
+  min-height: 44px;
+}
 @media (max-width: 480px) {
   .mk .mka-stats {
     gap: 10px;

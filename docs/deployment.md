@@ -67,10 +67,10 @@ vercel deploy --yes --scope haytam8886-8138s-projects
 
 ## البريد والإدارة والفوترة
 
-يتطلب تسجيل حساب مكث مرسل Resend موثقًا؛ غياب `RESEND_API_KEY` أو `RESEND_FROM` يعيد `503 EMAIL_NOT_CONFIGURED` قبل إنشاء المستخدم. لم يُحدد بريد الإدارة ولم تُهيأ خدمات البريد والدفع الفعلية بعد. عند جاهزيتها:
+يتطلب تسجيل حساب مكث مرسل Resend موثقًا؛ غياب إعداد المفتاح أو المرسل يعيد `503 EMAIL_NOT_CONFIGURED` قبل إنشاء المستخدم. حُفظ بريد الإدارة المعتمد محليًا، ولم تُهيأ خدمات البريد والدفع الفعلية بعد. عند جاهزيتها:
 
 ```powershell
-node --env-file=.env.staging.local scripts/bootstrap-admin.mjs --email admin@example.com
+node --env-file=.env.staging.local --import tsx scripts/bootstrap-admin.mjs --email admin@example.com
 ```
 
 استبدل العنوان المثال بالبريد المعتمد. تصل دعوة تنتهي بعد 24 ساعة ورمزها في `#`؛ لا يطبع السكربت كلمة مرور أو رمزًا. إضافة إدارة أخرى تتطلب `--additional`. يقبل المدعو من `/admin-invite` بعد تحقق البريد، ويسجل TOTP ويثبت الرمز لهذه الجلسة. لا تربط هذه الهوية بدخول PIN الأصلي.

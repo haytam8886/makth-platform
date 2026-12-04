@@ -1,5 +1,6 @@
 import "@/app/makth.css";
 import type { Metadata, Viewport } from "next";
+import { PlatformProvider } from "@/src/ui/PlatformContext";
 
 export const metadata: Metadata = {
   title: { default: "منصة مكث", template: "%s · مكث" },
@@ -20,5 +21,9 @@ export default function MakthLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <div className="mk">{children}</div>;
+  return (
+    <div className="mk">
+      <PlatformProvider>{children}</PlatformProvider>
+    </div>
+  );
 }

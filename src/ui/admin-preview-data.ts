@@ -1,4 +1,10 @@
 // Public, fictional presentation data. Never imported by server APIs or migrations.
+import {
+  DEFAULT_SETTINGS,
+  PUBLIC_SETTING_KEYS,
+  SECRET_KEYS,
+  SETTING_BINDINGS,
+} from "../settings/schema";
 const at = (days: number) =>
   new Date(Date.now() + days * 86400000).toISOString();
 const companies = [
@@ -203,6 +209,52 @@ export async function adminPreviewApi(
     throw new Error(
       "هذه معاينة ببيانات توضيحية. الحفظ متاح من حساب الإدارة الفعلي فقط.",
     );
+  if (path === "/api/public/config")
+    return {
+      settings: Object.fromEntries(
+        PUBLIC_SETTING_KEYS.map((key) => [key, DEFAULT_SETTINGS[key]]),
+      ),
+      registrationAvailable: false,
+      paymentsConfigured: false,
+      trialDays: 14,
+    };
+  if (path === "/api/platform/settings")
+    return {
+      version: 1,
+      config: structuredClone(DEFAULT_SETTINGS),
+      updated_at: null,
+      canonicalOrigin:
+        typeof location === "undefined"
+          ? "https://example.com"
+          : location.origin,
+      actor: { name: "إدارة توضيحية", email: "admin@example.com" },
+      bindings: SETTING_BINDINGS,
+      secrets: Object.fromEntries(
+        SECRET_KEYS.map((key) => [
+          key,
+          {
+            configured: false,
+            lastFour: null,
+            source: "missing",
+            updatedAt: null,
+          },
+        ]),
+      ),
+    };
+  if (path === "/api/platform/access")
+    return {
+      admins: [
+        {
+          id: "demo-admin",
+          name: "إدارة توضيحية",
+          email: "admin@example.com",
+          email_verified: true,
+          mfa_enabled: true,
+          created_at: at(-30),
+        },
+      ],
+      invites: [],
+    };
   const url = new URL(path, "https://preview.invalid"),
     q = (url.searchParams.get("q") || "").toLowerCase(),
     status = url.searchParams.get("status"),

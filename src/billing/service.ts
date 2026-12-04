@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { query, transaction } from "@/src/saas/db";
 import { ApiError } from "@/src/saas/http";
+import { getSettings } from "@/src/saas/settings";
 import { getCompanyAccess } from "./access";
 import {
   CONSENT_VERSION,
@@ -193,6 +194,12 @@ export async function createCheckout(
   email: string,
   input: any,
 ) {
+  if (!(await getSettings()).checkoutEnabled)
+    throw new ApiError(
+      403,
+      "CHECKOUT_DISABLED",
+      "إعداد اشتراكات جديدة متوقف مؤقتًا. الاشتراكات القائمة مستمرة وفق موافقتها.",
+    );
   if (input.consent !== true || typeof input.planId !== "string")
     throw new ApiError(
       400,

@@ -14,6 +14,9 @@ test("public admin preview rejects every mutation and does not contact a real AP
       "/api/platform/plans",
       "/api/platform/inquiries/demo-inquiry-1",
       "/api/auth/sign-in/email",
+      "/api/platform/settings",
+      "/api/platform/access",
+      "/api/platform/settings/test",
     ]) {
       await assert.rejects(adminPreviewApi(path, { action: "approve" }));
       await assert.rejects(adminPreviewApi(path, undefined, "DELETE"));
@@ -40,6 +43,14 @@ test("public admin preview rejects every mutation and does not contact a real AP
       300000,
     );
     assert.equal(calls, 0);
+    const settings = await adminPreviewApi("/api/platform/settings");
+    assert.equal(settings.config.defaultTrialDays, 14);
+    assert.equal(settings.actor.email, "admin@example.com");
+    assert.ok(Object.values(settings.secrets).every((s: any) => !s.configured));
+    assert.equal(
+      (await adminPreviewApi("/api/platform/access")).admins.length,
+      1,
+    );
   } finally {
     globalThis.fetch = original;
   }

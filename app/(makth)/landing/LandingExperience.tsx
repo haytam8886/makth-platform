@@ -6,6 +6,7 @@ import MakthScene from "./MakthScene";
 import { useScrollStory } from "./useScrollStory";
 import { wordAt } from "./story-motion";
 import MarketingContact from "@/src/ui/MarketingContact";
+import { usePlatform } from "@/src/ui/PlatformContext";
 
 type IconName =
   | "report"
@@ -81,6 +82,7 @@ function Icon({ name }: { name: IconName }) {
 }
 
 function Brand() {
+  const { settings } = usePlatform();
   return (
     <Link
       href="/landing"
@@ -89,7 +91,8 @@ function Brand() {
     >
       <img src="/brand/makth-symbol.svg" alt="" width="35" height="35" />
       <span>
-        مكث<span className="mkl-brand-en">MAKTH</span>
+        {settings.platformName}
+        <span className="mkl-brand-en">MAKTH</span>
       </span>
     </Link>
   );
@@ -264,6 +267,7 @@ function MaintenanceStory({ reducedMotion }: { reducedMotion: boolean }) {
 }
 
 export default function LandingExperience() {
+  const { settings } = usePlatform();
   const [reducedMotion, setReducedMotion] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -338,18 +342,17 @@ export default function LandingExperience() {
           <div className="mkl-wrap wrap mkl-welcome-grid">
             <div className="mkl-welcome-copy">
               <h1 id="mkl-title">
-                مكث لإدارة الصيانة.
+                {settings.platformName} لإدارة الصيانة.
                 <br />
                 كل بلاغ، حتى الإنجاز.
               </h1>
-              <p>
-                بلاغات الصيانة، فريق العمل، وصور الإنجاز في مكان واحد. تابع
-                صيانة فندقك من تسجيل العطل وإسناده للفني، حتى مراجعة الإصلاح
-                وإغلاق البلاغ.
-              </p>
+              <p>{settings.platformDescription}</p>
               <div className="mkl-actions">
                 <a href="/account?mode=register" className="mkl-button">
-                  ابدأ تجربة 14 يومًا <Icon name="arrow" />
+                  {settings.defaultTrialDays
+                    ? `ابدأ تجربة ${settings.defaultTrialDays} يومًا`
+                    : "أنشئ شركتك"}{" "}
+                  <Icon name="arrow" />
                 </a>
                 <a href="#maintenance-story" className="mkl-text-link">
                   اكتشف رحلة البلاغ <Icon name="arrow" />
@@ -491,7 +494,10 @@ export default function LandingExperience() {
                 الشركة قبل إعداد الدفع.
               </p>
               <Link href="/account?mode=register" className="mkl-text-link">
-                أنشئ شركتك وجرّب 14 يومًا <Icon name="arrow" />
+                {settings.defaultTrialDays
+                  ? `أنشئ شركتك وجرّب ${settings.defaultTrialDays} يومًا`
+                  : "أنشئ حساب شركتك"}{" "}
+                <Icon name="arrow" />
               </Link>
             </div>
             <div

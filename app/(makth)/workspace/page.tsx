@@ -4,6 +4,7 @@ import Link from "next/link";
 import AdminDashboard from "@/src/ui/AdminDashboard";
 import CompanyAccount, { OwnerSupport } from "@/src/ui/CompanyAccount";
 import { api, date, statuses } from "@/src/ui/client";
+import { usePlatform } from "@/src/ui/PlatformContext";
 type Any = Record<string, any>;
 const Tag = ({ value }: { value: string }) => (
   <span
@@ -17,6 +18,7 @@ const Tag = ({ value }: { value: string }) => (
 );
 
 export default function Workspace() {
+  const { settings } = usePlatform();
   const [data, setData] = useState<Any | null>(null),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
@@ -101,7 +103,7 @@ export default function Workspace() {
       <aside className="mk-sidebar">
         <Link href="/landing" className="mk-logo">
           <img src="/brand/makth-symbol.svg" alt="" />
-          مكث
+          {settings.platformName}
         </Link>
         <nav className="mk-side-nav" aria-label="حساب المنصة">
           <button
@@ -173,6 +175,7 @@ export default function Workspace() {
 }
 
 function Billing({ company, run, busy }: any) {
+  const { settings } = usePlatform();
   const [d, setD] = useState<Any | null>(null),
     [error, setError] = useState(""),
     [consent, setConsent] = useState(false);
@@ -260,6 +263,12 @@ function Billing({ company, run, busy }: any) {
           )) && (
           <>
             <h2>اختر مدة الاشتراك</h2>
+            {!settings.checkoutEnabled && (
+              <p className="mk-message" role="status">
+                إعداد اشتراكات جديدة متوقف مؤقتًا. يمكنك الاستمرار في إدارة
+                اشتراكك القائم وإلغاء تجديده.
+              </p>
+            )}
             {!d.plans?.length ? (
               <div className="mk-panel mk-empty">
                 <h3>الباقات قيد الإعداد</h3>
@@ -304,7 +313,7 @@ function Billing({ company, run, busy }: any) {
                       </small>
                       <button
                         className="mk-button"
-                        disabled={busy || !consent}
+                        disabled={busy || !consent || !settings.checkoutEnabled}
                         onClick={() =>
                           action("/api/billing/checkout", {
                             planId: p.id,

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import AdminBilling from "./AdminBilling";
 import CompanyDetail from "./CompanyDetail";
+import PlatformSettings from "./PlatformSettings";
+import { usePlatform } from "./PlatformContext";
 import {
   Audit,
   Companies,
@@ -13,7 +15,7 @@ import {
   Plans,
   Reports,
 } from "./AdminViews";
-import { Info, ResourceState, useResource, type Row } from "./admin-shared";
+import { type Row } from "./admin-shared";
 import "./admin.css";
 const sections = [
   ["overview", "نظرة عامة"],
@@ -36,6 +38,7 @@ export default function AdminDashboard({
   actor: Row;
   logout: () => Promise<void>;
 }) {
+  const { settings } = usePlatform();
   const [view, setView] = useState<View>("overview"),
     [companyId, setCompanyId] = useState<string | null>(null),
     [revision, setRevision] = useState(0),
@@ -91,7 +94,7 @@ export default function AdminDashboard({
       <aside className="mk-sidebar">
         <Link href="/landing" className="mk-logo">
           <img src="/brand/makth-symbol.svg" alt="" />
-          مكث
+          {settings.platformName}
         </Link>
         <nav className="mk-side-nav" aria-label="إدارة مكث">
           {sections.map(([key, label]) => (
@@ -114,7 +117,7 @@ export default function AdminDashboard({
       <main className="mk-main">
         <header className="mk-topline">
           <div>
-            <p>إدارة منصة مكث</p>
+            <p>إدارة منصة {settings.platformName}</p>
             <h1>
               {companyId
                 ? "ملف الشركة"
@@ -213,66 +216,9 @@ export default function AdminDashboard({
         )}
         {view === "audit" && <Audit revision={revision} />}
         {view === "settings" && (
-          <Settings revision={revision} perform={perform} busy={busy} />
+          <PlatformSettings revision={revision} perform={perform} busy={busy} />
         )}
       </main>
     </div>
-  );
-}
-function Settings({
-  revision,
-  perform,
-  busy,
-}: {
-  revision: number;
-  perform: (action: () => Promise<void>) => Promise<boolean>;
-  busy: boolean;
-}) {
-  const { data, error } = useResource("/api/platform/overview", revision);
-  if (!data) return <ResourceState error={error} />;
-  return (
-    <>
-      <section className="mk-panel">
-        <h2>التسجيل والتجربة والتكاملات</h2>
-        <Info
-          items={[
-            ["التجربة الافتراضية", "14 يومًا مجانًا لكل شركة، لمرة واحدة"],
-            [
-              "بداية التجربة",
-              "بعد موافقة الإدارة وتأكيد إعداد الدفع لدى StreamPay",
-            ],
-            ["مدد الاشتراك", "3 أو 6 أو 12 شهرًا؛ تجديد تلقائي بموافقة العميل"],
-            [
-              "البريد",
-              data.readiness.email
-                ? "مهيأ؛ يلزم اختبار وصول الرسائل"
-                : "غير مهيأ — التسجيل والدعوات ينتظران ربط البريد",
-            ],
-            [
-              "الدفع",
-              data.readiness.payments
-                ? "مفاتيح مهيأة؛ يلزم اختبار بوابة فعلي"
-                : "غير مهيأ — لا يمكن تفعيل باقة أو إنشاء خصم فعلي",
-            ],
-            [
-              "تسجيل شركة جديدة",
-              <a href="/account?mode=register" target="_blank" rel="noreferrer">
-                فتح صفحة إنشاء الحساب
-              </a>,
-            ],
-            [
-              "حماية الإدارة",
-              <a href="/account?mode=security">إعداد التحقق بخطوتين</a>,
-            ],
-          ]}
-        />
-        <p className="mka-note">
-          حسابات الشركات والاشتراكات مستقلة عن تطبيق الصيانة الأصلي. إعدادات
-          التشغيل وPIN لا تتغير من هذه اللوحة. مفاتيح الخدمات لا تُعرض أو تُحفظ من
-          هذه الشاشة.
-        </p>
-      </section>
-      <Plans revision={revision} perform={perform} busy={busy} />
-    </>
   );
 }

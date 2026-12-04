@@ -3,8 +3,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { api } from "@/src/ui/client";
+import { usePlatform } from "@/src/ui/PlatformContext";
 
 export default function Account() {
+  const { settings, loaded, registrationAvailable, emailConfigured } =
+    usePlatform();
   async function finishSignIn() {
     const companySlug = new URLSearchParams(location.search).get("company");
     if (companySlug) {
@@ -33,10 +36,14 @@ export default function Account() {
       setError("الرابط غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.");
   }, []);
   useEffect(() => {
-    api("/api/public/config")
-      .then((d) => setRegistration(d.registrationAvailable))
-      .catch(() => setRegistration(false));
-  }, []);
+    if (loaded)
+      setRegistration(
+        registrationAvailable ||
+          Boolean(
+            emailConfigured && sessionStorage.getItem("makth_admin_invite"),
+          ),
+      );
+  }, [loaded, registrationAvailable, emailConfigured]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -48,7 +55,9 @@ export default function Account() {
     try {
       if (mode === "register") {
         if (!registration)
-          throw new Error("التسجيل سيُتاح بعد تهيئة البريد الإلكتروني.");
+          throw new Error(
+            "التسجيل غير متاح حاليًا. راجع الحالة الموضحة في الصفحة.",
+          );
         await api("/api/auth/sign-up/email", {
           email,
           password,
@@ -112,7 +121,7 @@ export default function Account() {
   }
   const title =
     mode === "register"
-      ? "أنشئ حساب مكث"
+      ? "أنشئ حساب " + settings.platformName
       : mode === "forgot"
         ? "استعادة الوصول"
         : mode === "resend"
@@ -130,7 +139,7 @@ export default function Account() {
         <header className="mk-head">
           <Link href="/landing" className="mk-logo">
             <img src="/brand/makth-symbol.svg" alt="" />
-            مكث
+            {settings.platformName}
           </Link>
           <Link href="/workspace" className="mk-textlink">
             حساب المنصة
@@ -142,7 +151,9 @@ export default function Account() {
         <h1>{title}</h1>
         <p>
           {mode === "register"
-            ? "أنشئ شركتك وابدأ تجربة 14 يومًا مجانًا بعد الموافقة وإعداد وسيلة الدفع. حساب مالك واحد لشركة واحدة."
+            ? settings.defaultTrialDays
+              ? `أنشئ شركتك وابدأ تجربة ${settings.defaultTrialDays} يومًا مجانًا بعد الموافقة وإعداد وسيلة الدفع. حساب مالك واحد لشركة واحدة.`
+              : "أنشئ حساب مالك شركة واحدة، ثم أرسل بيانات الشركة للمراجعة وإعداد الاشتراك."
             : mode === "security"
               ? "يتطلب حساب إدارة مكث رمزًا من تطبيق مصادقة."
               : "أدخل بيانات حسابك للمتابعة."}
@@ -170,7 +181,9 @@ export default function Account() {
         )}
         {mode === "register" && registration === false && (
           <div className="mk-message" role="status">
-            التسجيل قيد التجهيز. سيُتاح بعد تهيئة البريد الإلكتروني لمنصة مكث.
+            {settings.registrationEnabled
+              ? "التسجيل قيد التجهيز. سيُتاح بعد تهيئة البريد الإلكتروني للمنصة."
+              : "استقبال حسابات شركات جديدة متوقف مؤقتًا من إعدادات المنصة."}
           </div>
         )}
         <form onSubmit={submit} className="mk-form">

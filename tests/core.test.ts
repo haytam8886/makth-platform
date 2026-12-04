@@ -168,6 +168,7 @@ test(
         "005_platform_control_plane.sql",
         "006_admin_workspace.sql",
         "007_initial_pricing.sql",
+        "008_platform_settings.sql",
       ])
         await db.exec(await readFile(`db/migrations/${name}`, "utf8"));
       await server.start();
@@ -928,6 +929,9 @@ test(
           );
         },
       );
+      await (
+        await import("./settings-checks")
+      ).settingsChecks(t, admin, first, account, call);
       await t.test(
         "new and trusted-device sessions still need their own admin MFA proof",
         async () => {

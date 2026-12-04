@@ -12,6 +12,7 @@ import {
   type Row,
 } from "./admin-shared";
 import "./admin.css";
+import { usePlatform } from "./PlatformContext";
 type Run = (fn: () => Promise<void>) => Promise<void>;
 export default function CompanyAccount({
   company,
@@ -26,18 +27,30 @@ export default function CompanyAccount({
   busy: boolean;
   openBilling: () => void;
 }) {
+  const { settings } = usePlatform();
+  const trialDays = company?.trial_days ?? settings.defaultTrialDays;
   return (
     <>
-      <div className="mko-trial">
-        <b>{company?.trial_days ?? 14}</b>
-        <div>
-          <h2>يومًا تجربة مجانية</h2>
-          <p>
-            تبدأ بعد موافقة الإدارة وإكمال إعداد وسيلة الدفع، لمرة واحدة للشركة.
-            لا يُخصم مبلغ الاشتراك أثناء التجربة.
-          </p>
+      {trialDays > 0 ? (
+        <div className="mko-trial">
+          <b>{trialDays}</b>
+          <div>
+            <h2>يومًا تجربة مجانية</h2>
+            <p>
+              تبدأ بعد موافقة الإدارة وإكمال إعداد وسيلة الدفع، لمرة واحدة
+              للشركة. لا يُخصم مبلغ الاشتراك أثناء التجربة.
+            </p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <section className="mk-panel">
+          <h2>إعداد حساب الشركة والاشتراك</h2>
+          <p>
+            أرسل بيانات شركتك للمراجعة ثم اختر الباقة المناسبة بعد موافقة
+            الإدارة.
+          </p>
+        </section>
+      )}
       <ol className="mko-steps">
         <li data-done="true">
           <strong>1. تحقق البريد</strong>تم تأكيد بريد حسابك
@@ -62,40 +75,46 @@ export default function CompanyAccount({
             كل حساب مالك يرتبط بشركة واحدة، ولكل شركة بيانات واشتراك وفواتير
             مستقلة.
           </p>
-          <form
-            className="mk-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              run(async () => {
-                await api("/api/company", Object.fromEntries(f));
-              });
-            }}
-          >
-            <div className="mk-inline-form">
-              <Field
-                label="اسم الشركة"
-                name="name"
-                required
-                minLength={2}
-                maxLength={120}
-              />
-              <Field
-                label="معرّف رابط الشركة"
-                name="slug"
-                required
-                minLength={3}
-                maxLength={48}
-                pattern="[a-z0-9][a-z0-9-]{1,46}[a-z0-9]"
-                dir="ltr"
-                placeholder="my-company"
-              />
-            </div>
-            <ProfileFields actor={actor} />
-            <button className="mk-button" disabled={busy}>
-              إرسال طلب الشركة للمراجعة
-            </button>
-          </form>
+          {!settings.registrationEnabled ? (
+            <p role="status" className="mk-message">
+              استقبال شركات جديدة متوقف مؤقتًا. تواصل مع إدارة المنصة للمتابعة.
+            </p>
+          ) : (
+            <form
+              className="mk-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                run(async () => {
+                  await api("/api/company", Object.fromEntries(f));
+                });
+              }}
+            >
+              <div className="mk-inline-form">
+                <Field
+                  label="اسم الشركة"
+                  name="name"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                />
+                <Field
+                  label="معرّف رابط الشركة"
+                  name="slug"
+                  required
+                  minLength={3}
+                  maxLength={48}
+                  pattern="[a-z0-9][a-z0-9-]{1,46}[a-z0-9]"
+                  dir="ltr"
+                  placeholder="my-company"
+                />
+              </div>
+              <ProfileFields actor={actor} />
+              <button className="mk-button" disabled={busy}>
+                إرسال طلب الشركة للمراجعة
+              </button>
+            </form>
+          )}
         </section>
       ) : (
         <>
@@ -196,6 +215,7 @@ function ProfileFields({ actor, company }: { actor: Row; company?: Row }) {
   );
 }
 export function OwnerSupport({ run, busy }: { run: Run; busy: boolean }) {
+  const { settings } = usePlatform();
   const [revision, setRevision] = useState(0),
     { data, error } = useResource("/api/company/inquiries", revision);
   return (
@@ -220,48 +240,56 @@ export function OwnerSupport({ run, busy }: { run: Run; busy: boolean }) {
       </section>
       <section className="mk-panel">
         <h2>إرسال استعلام جديد</h2>
-        <form
-          className="mk-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const form = e.currentTarget,
-              f = new FormData(form);
-            run(async () => {
-              await api("/api/company/inquiries", Object.fromEntries(f));
-              form.reset();
-              setRevision((r) => r + 1);
-            });
-          }}
-        >
-          <label className="mk-label">
-            نوع الطلب
-            <select className="mk-input" name="kind">
-              <option value="support">دعم الحساب</option>
-              <option value="billing">الاشتراك والفواتير</option>
-              <option value="sales">استفسار عن الخدمة</option>
-            </select>
-          </label>
-          <Field
-            label="الموضوع"
-            name="subject"
-            required
-            minLength={3}
-            maxLength={160}
-          />
-          <label className="mk-label">
-            تفاصيل الاستعلام
-            <textarea
-              className="mk-input"
-              name="message"
-              required
-              minLength={10}
-              maxLength={4000}
-            />
-          </label>
-          <button className="mk-button" disabled={busy}>
-            إرسال الاستعلام
-          </button>
-        </form>
+        {!settings.companyInquiriesEnabled ? (
+          <p role="status">
+            استقبال طلبات الدعم متوقف مؤقتًا. الطلبات السابقة وردودها تبقى متاحة.
+          </p>
+        ) : (
+          <>
+            <form
+              className="mk-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = e.currentTarget,
+                  f = new FormData(form);
+                run(async () => {
+                  await api("/api/company/inquiries", Object.fromEntries(f));
+                  form.reset();
+                  setRevision((r) => r + 1);
+                });
+              }}
+            >
+              <label className="mk-label">
+                نوع الطلب
+                <select className="mk-input" name="kind">
+                  <option value="support">دعم الحساب</option>
+                  <option value="billing">الاشتراك والفواتير</option>
+                  <option value="sales">استفسار عن الخدمة</option>
+                </select>
+              </label>
+              <Field
+                label="الموضوع"
+                name="subject"
+                required
+                minLength={3}
+                maxLength={160}
+              />
+              <label className="mk-label">
+                تفاصيل الاستعلام
+                <textarea
+                  className="mk-input"
+                  name="message"
+                  required
+                  minLength={10}
+                  maxLength={4000}
+                />
+              </label>
+              <button className="mk-button" disabled={busy}>
+                إرسال الاستعلام
+              </button>
+            </form>
+          </>
+        )}
       </section>
     </>
   );

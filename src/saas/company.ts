@@ -7,6 +7,7 @@ import { writeAudit } from "./audit";
 import { ApiError } from "./http";
 import { companyInput, companyProfileInput, reviewInput } from "./validation";
 import { pageFilters } from "./admin";
+import { assertRegistrationOpen, getSettings } from "./settings";
 
 export async function companyOverview(actor: Actor) {
   const [company] = actor.companyId
@@ -37,6 +38,8 @@ export async function createCompany(
 ) {
   if (actor.companyId)
     throw new ApiError(409, "company_exists", "الحساب مرتبط بشركة بالفعل");
+  await assertRegistrationOpen();
+  const { defaultTrialDays } = await getSettings();
   const { name, slug } = companyInput(body);
   const profile = companyProfileInput(body);
   const companyId = `mk_${randomUUID().replaceAll("-", "")}`;
@@ -52,8 +55,8 @@ export async function createCompany(
       if (existing.rows.length)
         throw new ApiError(409, "company_exists", "الحساب مرتبط بشركة بالفعل");
       const result = await client.query(
-        `INSERT INTO mk_companies(id,name,slug,owner_user_id,contact_name,contact_phone,city,activity)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        `INSERT INTO mk_companies(id,name,slug,owner_user_id,contact_name,contact_phone,city,activity,trial_days)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
         [
           companyId,
           name,
@@ -63,6 +66,7 @@ export async function createCompany(
           profile.contactPhone,
           profile.city,
           profile.activity,
+          defaultTrialDays,
         ],
       );
       await client.query(

@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "migrate": "node scripts/migrate-makth.mjs",
-    "bootstrap:admin": "node scripts/bootstrap-admin.mjs",
+    "bootstrap:admin": "node --import tsx scripts/bootstrap-admin.mjs",
     "test:staging": "node scripts/test-staging.mjs",
     "verify:app": "node scripts/verify-original-app.mjs"
   },

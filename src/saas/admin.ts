@@ -1,5 +1,6 @@
 import { query } from "./db";
 import { ApiError } from "./http";
+import { getSettings, publicConfiguration } from "./settings";
 
 export function pageFilters(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -87,13 +88,28 @@ export async function companyDetails(companyId: string) {
   return { company, subscriptions, invoices, payments, events, inquiries };
 }
 
-export function reportPeriod(request: Request) {
+export function reportPeriod(
+  request: Request,
+  rangeDays = 30,
+  timeZone = "UTC",
+) {
   const params = new URL(request.url).searchParams;
   const today = new Date();
-  const to = params.get("to") || today.toISOString().slice(0, 10);
+  const local = (value: Date) => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(value);
+    return ["year", "month", "day"]
+      .map((k) => parts.find((p) => p.type === k)!.value)
+      .join("-");
+  };
+  const to = params.get("to") || local(today);
   const from =
     params.get("from") ||
-    new Date(today.getTime() - 29 * 86400000).toISOString().slice(0, 10);
+    local(new Date(today.getTime() - (rangeDays - 1) * 86400000));
   for (const value of [from, to])
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
@@ -113,23 +129,33 @@ export function reportPeriod(request: Request) {
 }
 
 export async function platformReports(request: Request, exportAll = false) {
-  const period = reportPeriod(request);
+  const settings = await getSettings();
+  const period = reportPeriod(
+    request,
+    settings.reportRangeDays,
+    settings.reportTimeZone,
+  );
   if (period.companyId && period.companyId.length > 100)
     throw new ApiError(400, "invalid_company", "مرشح الشركة غير صحيح");
-  const values = [period.from + "T00:00:00.000Z", period.end, period.companyId];
+  const values = [
+    period.from,
+    period.end.slice(0, 10),
+    period.companyId,
+    settings.reportTimeZone,
+  ];
   const [totals, daily, companies] = await Promise.all([
     query(
       `SELECT count(*)::int AS invoices,
       coalesce(sum(paid_halalas) FILTER(WHERE status='COMPLETED' AND NOT needs_review),0)::text AS confirmed_paid_halalas,
       coalesce(sum(greatest(amount_halalas-paid_halalas,0)) FILTER(WHERE status NOT IN ('CANCELLED','VOID','REFUNDED')),0)::text AS outstanding_halalas,
       count(*) FILTER(WHERE needs_review)::int AS needs_review
-      FROM mk_invoices WHERE created_at>=$1::timestamptz AND created_at<$2::timestamptz AND ($3::text IS NULL OR company_id=$3)`,
+      FROM mk_invoices WHERE created_at>=($1::date::timestamp AT TIME ZONE $4) AND created_at<($2::date::timestamp AT TIME ZONE $4) AND ($3::text IS NULL OR company_id=$3)`,
       values,
     ),
     query(
-      `SELECT (created_at AT TIME ZONE 'UTC')::date::text AS day,count(*)::int AS invoices,
+      `SELECT (created_at AT TIME ZONE $4)::date::text AS day,count(*)::int AS invoices,
       coalesce(sum(paid_halalas) FILTER(WHERE status='COMPLETED' AND NOT needs_review),0)::text AS confirmed_paid_halalas
-      FROM mk_invoices WHERE created_at>=$1::timestamptz AND created_at<$2::timestamptz AND ($3::text IS NULL OR company_id=$3)
+      FROM mk_invoices WHERE created_at>=($1::date::timestamp AT TIME ZONE $4) AND created_at<($2::date::timestamp AT TIME ZONE $4) AND ($3::text IS NULL OR company_id=$3)
       GROUP BY 1 ORDER BY 1`,
       values,
     ),
@@ -137,13 +163,17 @@ export async function platformReports(request: Request, exportAll = false) {
       `SELECT c.id,c.name,c.status,count(i.id)::int AS invoices,
       coalesce(sum(i.paid_halalas) FILTER(WHERE i.status='COMPLETED' AND NOT i.needs_review),0) AS confirmed_paid_halalas,
       coalesce(sum(greatest(i.amount_halalas-i.paid_halalas,0)) FILTER(WHERE i.status NOT IN ('CANCELLED','VOID','REFUNDED')),0)::text AS outstanding_halalas
-      FROM mk_companies c LEFT JOIN mk_invoices i ON i.company_id=c.id AND i.created_at>=$1::timestamptz AND i.created_at<$2::timestamptz
+      FROM mk_companies c LEFT JOIN mk_invoices i ON i.company_id=c.id AND i.created_at>=($1::date::timestamp AT TIME ZONE $4) AND i.created_at<($2::date::timestamp AT TIME ZONE $4)
       WHERE ($3::text IS NULL OR c.id=$3) GROUP BY c.id ORDER BY confirmed_paid_halalas DESC,c.id ${exportAll ? "" : "LIMIT 501"}`,
       values,
     ),
   ]);
   return {
-    period: { from: period.from, to: period.to, timezone: "UTC" },
+    period: {
+      from: period.from,
+      to: period.to,
+      timezone: settings.reportTimeZone,
+    },
     totals: totals[0],
     daily,
     companies: exportAll ? companies : companies.slice(0, 500),
@@ -152,6 +182,7 @@ export async function platformReports(request: Request, exportAll = false) {
 }
 
 export async function platformOverview() {
+  const configuration = await publicConfiguration();
   const [summary] = await query(`SELECT
     (SELECT count(*)::int FROM mk_auth_user u WHERE NOT EXISTS(SELECT 1 FROM mk_platform_admins a WHERE a.user_id=u.id)) AS customers,
     (SELECT count(*)::int FROM mk_companies) AS companies,
@@ -175,11 +206,9 @@ export async function platformOverview() {
     recent,
     upcoming,
     readiness: {
-      email: Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM),
-      payments: Boolean(
-        process.env.STREAM_API_KEY && process.env.STREAM_API_SECRET,
-      ),
-      defaultTrialDays: 14,
+      email: configuration.registrationAvailable,
+      payments: configuration.paymentsConfigured,
+      defaultTrialDays: configuration.trialDays,
     },
   };
 }

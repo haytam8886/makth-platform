@@ -4,6 +4,7 @@ import type { Actor } from "./context";
 import { ApiError } from "./http";
 import { pageFilters } from "./admin";
 import { writeAudit } from "./audit";
+import { getSettings } from "./settings";
 
 function text(
   body: Record<string, unknown>,
@@ -31,6 +32,13 @@ export async function createInquiry(
   actor: Actor | null,
   request: Request,
 ) {
+  const settings = await getSettings();
+  if (actor ? !settings.companyInquiriesEnabled : !settings.contactEnabled)
+    throw new ApiError(
+      403,
+      "INQUIRIES_CLOSED",
+      "استقبال الطلبات متوقف مؤقتًا. استخدم بيانات التواصل المنشورة.",
+    );
   if (actor && (!actor.companyId || actor.role !== "owner"))
     throw new ApiError(403, "company_required", "أكمل إنشاء حساب الشركة أولًا");
   const name = actor?.name || text(body, "name", 2, 120);
@@ -58,7 +66,7 @@ export async function createInquiry(
     window_start=CASE WHEN mk_rate_limits.window_start<now()-interval '1 hour' THEN now() ELSE mk_rate_limits.window_start END RETURNING attempts`,
     [bucket],
   );
-  if (rate.attempts > 5)
+  if (rate.attempts > settings.inquiryHourlyLimit)
     throw new ApiError(
       429,
       "inquiry_rate_limit",

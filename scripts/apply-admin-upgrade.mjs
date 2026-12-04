@@ -30,7 +30,11 @@ try {
   );
   if (!prerequisite.rowCount)
     throw Error("Apply the existing baseline before this additive upgrade");
-  for (const name of ["006_admin_workspace.sql", "007_initial_pricing.sql"]) {
+  for (const name of [
+    "006_admin_workspace.sql",
+    "007_initial_pricing.sql",
+    "008_platform_settings.sql",
+  ]) {
     const sql = readFileSync("db/migrations/" + name, "utf8"),
       { checksum, compatible } = migrationHashes(sql);
     const existing = await client.query(
@@ -58,6 +62,9 @@ try {
     }
   }
   await client.query("GRANT SELECT,INSERT,UPDATE ON mk_inquiries TO makth_app");
+  await client.query(
+    "GRANT SELECT,INSERT,UPDATE ON mk_platform_settings,mk_integration_secrets TO makth_app",
+  );
   if (target === "staging") {
     // Preserve, but take unused leftovers from the known isolated billing test out of the catalog.
     const old =
